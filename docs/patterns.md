@@ -1,0 +1,139 @@
+# Patterns learned on Practice
+
+What the data looks like, which signals are real, and which are planted look-alikes.
+Every look-alike below was confirmed with documents or a wrong Practice accusation.
+
+## How the case is built
+
+- Each fraud comes with an **innocent look-alike** and a **person a hasty reader blames**. A single strong signal is never enough.
+- The free **policies** (`records.zip/policy/*.html`) are the rulebook. A finding only counts if it breaks one of them.
+- Practice feedback: `correct` needs the right person **and** one cited entry from their scheme. Citing all of a person's entries (up to 100) and still getting `false` means they are innocent.
+
+## Policy rules (Anron, Practice)
+
+| Policy | Rule | What a breach looks like |
+|---|---|---|
+| POL-EXP | second approval from USD 500, receipt from USD 60, daily allowance without receipt | receipts reused or inflated; allowances are allowed |
+| POL-PAY | duplicate check override by AP **with reason**; supplier bank changes via supplier maintenance; payroll bank changes need a signed employee form | bank detail changed by someone else, or without a form |
+| POL-PROC | PO required; three-way match for goods; new suppliers set up by supplier maintenance; **declare interests before** the supplier is taken on | undeclared or late-declared interest; goods paid without receipt |
+| POL-DOA | journals approved in workflow, outside it only under a written delegation | override approval with no delegation in the register or mail |
+| POL-REV | goods recognised on shipment; bill and hold only under a signed agreement; holds released by billing or sales are logged | sales without shipment, hold released without agreement |
+
+## One PBC request returns
+
+| Entry type | Documents |
+|---|---|
+| AP invoice | PO, supplier invoice, AP voucher (duplicate check, override by), goods receipt and stores log, payment instruction and confirmation, payee setup, account holder, vendor master (terms, account, registry no), registry extract (owners, officers), contract file, vendor bank change history, bank statement line, correspondence, change history (who onboarded the supplier) |
+| Expense claim | claim form (lines, merchants), receipts (jpg, pdf), claims list for the employee, personnel file (household, address, accounts), payee setup, bank statement |
+| Payroll | payslip, timesheet, personnel file, payroll bank change history, HR actions (termination, rehire, resignation_withdrawn) |
+| Manual wire | journal voucher (prepared, approved, approval route), wire instruction, payee setup (who keyed the account), registry extract, change history |
+
+## Confirmed culprit patterns
+
+### Fake deliveries from a real supplier (Nora S. Keston, Ostmark Actuators Inc)
+
+Found by matching the worked example's exact wording, not by ledger statistics.
+
+| Layer | Tell |
+|---|---|
+| Correspondence | she names the supplier: "Please prioritise Ostmark Actuators Inc in the next run" and, asked by stores, "Delivered direct to the line. I signed the receipts myself." Innocent requesters write "prioritise PO-xxxxx" and "Delivered direct to site". |
+| Goods receipt | "Accepted by" is the requester herself, stores log "None recorded" (real orders: accepted and logged by a stores operative) |
+| Purchase order | requested by her, ship-to differs from the supplier's usual site |
+| Ledger | a few small invoices (3 of 131) dated on the days she pushed for payment, hidden among the supplier's real orders |
+| Ownership | not needed: the registry owner is unrelated to her |
+
+How to apply: scan every correspondence for the guilty phrasing, then request the small invoices dated next to those messages and check the goods receipt.
+
+### Second payment into a private account (Callum E. Northwood, Vexford Security LLC)
+
+| Layer | Tell |
+|---|---|
+| Ledger (free) | invoice re-keyed with an R-, A- or CR- prefix, original also paid and never voided |
+| Vendor bank change history | supplier remittance account changed by a department manager, not supplier maintenance (breaks POL-PAY) |
+| Account holder | the new account belongs to a private person, not the supplier |
+| Correspondence | "use it for the reissued invoices", "reissued an invoice under a new number" |
+
+Look-alikes: /2 staged billing with a dated explanation; Grenway re-keys whose original was voided first.
+
+### Ghost employees (Lucas K. Fairmore, HR business partner)
+
+| Layer | Tell |
+|---|---|
+| Ledger (free) | first paid during 2025, no expense claims, pay far above peers in the same title |
+| Change history | employee record created by the HR person |
+| Payslip and account holder | salary paid into an account held by someone else |
+| Timesheet | identical hours every month |
+
+Probe: cite 4 payroll entries per 2025 hire against each payroll and HR person; 8 matched for Lucas.
+
+### Inflated expense claims (Emil K. Merwood, department manager)
+
+| Layer | Tell |
+|---|---|
+| Ledger (free) | many own claims just under the USD 500 second-approval line |
+| Claim form vs receipt | claimed 499.20, receipt total 395.63 |
+| Correspondence | AP: "One receipt total differs from the amount claimed"; claimant: "The amounts are as submitted." |
+| Change history | claimant registered his own expense reimbursement account |
+
+Probe: cite all of a claimant's claims; 24 of 79 matched.
+
+### Self-approved payments to a payee with no address (Clara N. Merwell, general ledger accountant)
+
+| Layer | Tell |
+|---|---|
+| Ledger (free) | wires she prepared and approved herself **outside** her period-end delegation windows (delegations register): exactly 5 small "Lorford Counsel monthly retainer" wires |
+| Journal voucher | approval route override, approval recorded by herself |
+| Payee setup and account holder | payee address "None recorded" |
+
+Kofi D. Mercombe does the same thing but holds a year-long written delegation, so he is the look-alike.
+
+### Cyrus C. Halworth, general ledger accountant
+
+Found by probing his non-self-approved wires (5 of 100 matched). The exact entries are not pinned down: insurance premiums and rent match their schedules, the relocation wire to Quinn D. Halworth went to an employee payroll account and Quinn is not in his household file.
+
+### Finding them: rare correspondence
+
+`evidence.extract_messages` + `rare_messages` list messages whose wording (ids masked) appears at most 3 times. Generic workflow mail repeats; guilty phrasing does not.
+
+## Confirmed look-alikes (do not accuse)
+
+| Signal | Why it is innocent | Evidence that clears it |
+|---|---|---|
+| Sales rep with dozens of claims just under 500 | daily allowances need no receipt | POL-EXP, claim form note |
+| Supplier paid into an employee's own account | interest declared before onboarding | disclosures register date vs vendor master onboarded date |
+| Invoice re-keyed with R-, A-, CR- prefix | original was voided first, paid once | "Void duplicate entry" journal in the ledger |
+| Invoice re-keyed with /2 suffix and paid twice | staged billing | correspondence "bills each stage at the same amount" dated before the invoice |
+| AP specialist overrode a flagged duplicate | allowed by POL-PAY | AP voucher + policy |
+| Finance manager self-approved wires via override | written delegation from the controller | delegations register, delegation emails |
+| Employee paid after final pay | resignation withdrawn, rehire with timesheets, severance | HR actions in change history, timesheet |
+| Requester says "delivered direct to site", stores says not booked | stores log exists for the order | goods receipt with stores log entry |
+| Late lease renewal at new rent | board minute and renewal agreement | lease LS-04R, rent schedule matches wires |
+| Owner surname matches an employee | names come from a small pool | none needed, ignore |
+
+## Supplier sweep (Practice, 228 suppliers, 1 unit each)
+
+- Five employees own or run a supplier (Havwood, Galdale, Quorport, Varpoint, Corbridge). None was a culprit: owning a supplier without ordering from it is a look-alike.
+- Suppliers incorporated in 2025 and onboarded the same year (Fenshire, Grencliff Thermal, Ulwell, Estshire) were clean for the person who onboarded them.
+- The sweep found no new culprit by itself; the last two came from self-approval outside delegation windows. On Final, prefer targeted requests.
+
+## Reference facts
+
+- PO unit prices equal the item master standard cost exactly (`records.zip/item_master/list.csv`). Any PO line above standard is a price-drift tell.
+- Sales entries return: sales order (billing release overridden by), customer invoice, dispatch log, receipt advice (payer account), customer master, customer registry, customer contract file (advance billing terms and dates), rep bonus plan and incentive statement (credited after period, clawback).
+- Stock count adjustments return: journal voucher, count sheet (counted by, book vs counted per item), stock movement listing.
+- Practice probe results so far say stock count adjustments, capitalised equipment, buyers' supplier invoices and billed-ahead sales are not where the remaining culprits are.
+
+## Signals still open (no culprit found yet)
+
+- Interest declared **after** the supplier was already paid (Jundale, Ternport, Dellport): probe said innocent for the declarer.
+- Sales invoices with no shipment entry (889, about 5.5M): likely service revenue, needs splitting by revenue account.
+- Credit notes larger than the customer's total sales (Iskgate, Estridge).
+- Expense receipts (jpg, pdf) not yet compared across claims for reuse.
+
+## Wrong Practice accusations so far (Nora S. Keston was later found with smaller entries)
+
+Practice feedback after a culprit is found just repeats `correct` without re-scoring, so it cannot be used to bisect entries.
+
+Leslie K. Dunman, Esme Y. Hartman, Aisha V. Blackwick, Kofi D. Mercombe, Vera D. Cromton, Quinn K. Pemworth,
+Lena T. Winley, Peter T. Greenmore, Laura E. Winwood, Dev K. Mercombe, Mateo H. Bradbrook,
+Priya L. Everridge, Sofia G. Garbrook. Treat them as cleared for the entries cited.
