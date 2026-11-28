@@ -9,7 +9,8 @@ from .events import Recorder
 from .planner import plan
 
 CASE_CHECKS = {"paid_to_other_holder", "salary_to_other_holder", "claim_exceeds_receipts", "self_accepted_goods",
-               "payee_without_address", "record_created", "bank_detail_change"}
+               "payee_without_address", "record_created", "bank_detail_change",
+               "payee_at_employee_home", "approval_recorded_by_other"}
 
 
 def standard_cost(con):

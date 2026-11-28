@@ -3,6 +3,11 @@
 import re
 
 CHECKLISTS = {
+    "payee_at_own_address": [
+        ("Payee was set up with their home address", "payee_at_employee_home"),
+        ("Recorded an approval in another person's name", "approval_recorded_by_other"),
+        ("Payments to that payee they prepared, approved or ordered", "ledger"),
+    ],
     "supplier_payments_redirected": [
         ("Changed the supplier's bank details", "bank_detail_change"),
         ("Supplier payments went to an account held by someone else", "paid_to_other_holder"),

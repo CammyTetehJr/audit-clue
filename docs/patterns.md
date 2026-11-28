@@ -87,9 +87,21 @@ Probe: cite all of a claimant's claims; 24 of 79 matched.
 
 Kofi D. Mercombe does the same thing but holds a year-long written delegation, so he is the look-alike.
 
-### Cyrus C. Halworth, general ledger accountant
+### Payee set up at the employee's own address (Cyrus C. Halworth, general ledger accountant)
 
-Found by probing his non-self-approved wires (5 of 100 matched). The exact entries are not pinned down: insurance premiums and rent match their schedules, the relocation wire to Quinn D. Halworth went to an employee payroll account and Quinn is not in his household file.
+| Layer | Tell |
+|---|---|
+| Ledger (free) | 7 wires to "Jorbrook Architects", not a supplier, all prepared by him; "architect" fees booked to freight; no agreement in the records |
+| Payee setup | address as keyed is his home address (personnel file); account entered by him |
+| Journal voucher and change history | approved by Kofi D. Mercombe, but the approval was recorded by Cyrus via override ("approved as p-00197") |
+
+Rule in the pipeline: `payee_at_employee_home` plus involvement (prepared or approved the payments, recorded an approval, or requested the orders). The same rule also gives Nora a second case: Ostmark's payee record carries her home address.
+
+Look-alikes it clears:
+- Mateo Y. Thornley (CFO): a registered supplier was set up with his home address, but he never requested, prepared or approved anything for it.
+- Kenji D. Oakley: the payee at his address is his spouse (household file) and was never paid.
+
+Lesson: when reading documents, never filter lines by place names. Dropping lines with "Wexcombe" to hide the letterhead also hid Cyrus's home address.
 
 ### Finding them: rare correspondence
 
