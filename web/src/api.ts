@@ -94,6 +94,7 @@ export const schemeName: Record<string, string> = {
   stock_counted_up: "Stock counts that only find more",
   services_capitalised: "Services carried as assets",
   sales_without_shipment: "Sales booked without shipment",
+  small_invoices_paid_at_once: "Small invoices paid at once",
 };
 
 export const checkName: Record<string, string> = {

@@ -131,13 +131,12 @@ The real pipeline from no documents, the PBC cache standing in for the API:
 
 | budget | units used | culprits caught | false cases |
 |---|---|---|---|
-| 8 | 6 | 2 of 6 | 0 |
-| 12 | 9 | 3 of 6 | 0 |
-| 16 | 13 | 4 of 6 | 0 |
-| 40 | 32 | 4 of 6 | 0 |
+| 8 | 6 | 3 of 6 | 0 |
+| 12 | 9 | 4 of 6 | 0 |
+| 16 | 13 | 5 of 6 | 0 |
+| 40 | 32 | 6 of 6 | 0 |
 
-Missed: Emil K. Merwood (the inflated claim is 1 of 19 near the limit; one request finds the wrong one) and
-Nora S. Keston (no ledger tell; found on Practice by sweeping suppliers). Budgets are set before the run.
+Budgets are set before the run.
 
 ## Rules the code enforces
 
