@@ -1,43 +1,78 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { api, Person, schemeName } from "../api";
-import { Tick } from "../components/Tick";
+import { Search } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { api, Clearance, Person, schemeName } from "../api";
+import { Segmented, Skeleton, Status } from "../components/ui";
 
-const statusTick = { case: "exception", lead: "open", cleared: "agreed" } as const;
-const statusText = { case: "Case built", lead: "Lead, not yet evidenced", cleared: "Cleared" };
+type Filter = "all" | "case" | "lead" | "cleared";
+const statusLabel = { case: ["Case", "danger"], lead: ["Lead", "warning"], cleared: ["Cleared", "success"] } as const;
 
 export function People() {
+  const [params, setParams] = useSearchParams();
+  const filter = (params.get("status") as Filter) || "all";
   const [people, setPeople] = useState<Person[] | null>(null);
+  const [cleared, setCleared] = useState<Clearance[]>([]);
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
-  useEffect(() => { api.people().then(setPeople); }, []);
 
-  const shown = (people ?? []).filter((p) => `${p.name} ${p.title} ${p.person_id}`.toLowerCase().includes(query.toLowerCase()));
+  useEffect(() => {
+    api.people().then(setPeople);
+    api.cleared().then(setCleared);
+  }, []);
+
+  const reasons = useMemo(() => Object.fromEntries(cleared.map((c) => [c.subject, c.reason])), [cleared]);
+  const suppliers = cleared.filter((c) => !c.subject.startsWith("p-"));
+  const shown = (people ?? []).filter((p) => (filter === "all" || p.status === filter) && `${p.name} ${p.title} ${p.person_id}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
-    <section className="page">
-      <h1>People</h1>
-      <p className="lede">Everyone a lead, a document or a clearance has named, with where they stand.</p>
-      <div className="toolbar">
-        <input className="field" placeholder="Filter by name, title or person ID" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 320 }} />
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>People</h1>
+          <p>Everyone a lead, a document or a clearance has named, and where they stand.</p>
+        </div>
       </div>
-      <table>
-        <thead><tr><th style={{ width: 28 }} /><th>Person</th><th>Title</th><th>Status</th><th>Schemes</th></tr></thead>
-        <tbody>
-          {shown.map((p) => {
-            const caseScheme = p.status === "case" ? p.schemes.find((s) => !s.startsWith("self_approval_outside")) ?? p.schemes[0] : null;
-            return (
-              <tr key={p.person_id} className={caseScheme ? "link" : ""} onClick={() => caseScheme && navigate(`/cases/${p.person_id}/${caseScheme}`)}>
-                <td><Tick kind={statusTick[p.status]} /></td>
-                <td><strong>{p.name}</strong> <span className="ref muted">{p.person_id}</span></td>
-                <td className="muted">{p.title}</td>
-                <td>{statusText[p.status]}</td>
-                <td>{p.schemes.map((s) => schemeName[s] ?? s).join(", ")}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </section>
+      <div className="row" style={{ flexWrap: "wrap" }}>
+        <Segmented<Filter> label="Status" value={filter} onChange={(v) => setParams(v === "all" ? {} : { status: v })}
+          options={[{ id: "all", label: "All" }, { id: "case", label: "Cases" }, { id: "lead", label: "Leads" }, { id: "cleared", label: "Cleared" }]} />
+        <span className="spacer" />
+        <div className="row" style={{ position: "relative" }}>
+          <Search size={15} style={{ position: "absolute", left: 10, color: "var(--text-3)" }} />
+          <input className="field" style={{ width: 280, paddingLeft: 32 }} placeholder="Search by name, title or ID" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search people" />
+        </div>
+      </div>
+      <section className="panel">
+        {!people ? <div className="panel-body"><Skeleton /></div> : (
+          <table className="table">
+            <thead><tr><th style={{ width: "30%" }}>Person</th><th style={{ width: 110 }}>Status</th><th>Lead or scheme</th><th>Why cleared</th></tr></thead>
+            <tbody>
+              {shown.map((p) => {
+                const caseScheme = p.status === "case" ? p.schemes.find((x) => !x.startsWith("self_approval_outside")) ?? p.schemes[0] : null;
+                const [label, tone] = statusLabel[p.status];
+                return (
+                  <tr key={p.person_id} className={caseScheme ? "clickable" : ""} onClick={() => caseScheme && navigate(`/cases/${p.person_id}/${caseScheme}`)}>
+                    <td><strong>{p.name}</strong><div className="secondary">{p.title}</div></td>
+                    <td><Status tone={tone}>{label}</Status></td>
+                    <td className="secondary">{p.schemes.map((x) => schemeName[x] ?? x).join(", ")}</td>
+                    <td className="secondary">{reasons[p.person_id] ?? ""}</td>
+                  </tr>
+                );
+              })}
+              {!shown.length ? <tr><td colSpan={4} className="secondary">Nobody matches this filter.</td></tr> : null}
+            </tbody>
+          </table>
+        )}
+      </section>
+      {(filter === "all" || filter === "cleared") && suppliers.length ? (
+        <section className="panel">
+          <div className="panel-head"><h2>Suppliers cleared</h2><span className="tertiary">{suppliers.length}</span></div>
+          <table className="table">
+            <tbody>
+              {suppliers.map((c) => <tr key={c.subject}><td className="id" style={{ width: 160 }}>{c.subject}</td><td>{c.reason}.</td></tr>)}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+    </div>
   );
 }

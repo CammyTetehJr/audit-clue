@@ -18,7 +18,7 @@ from .api import ApiError, Client
 from .detectors import run_all
 from .documents import FILENAME, load
 from .events import Recorder, read_events, runs_dir, tail
-from .run import run_pipeline, standard_cost
+from .run import CASE_CHECKS, run_pipeline, standard_cost
 
 DATASET = config.DATASET
 log = logging.getLogger("auditclue")
@@ -40,6 +40,7 @@ class State:
         self.lock = threading.Lock()
         self.running = None
         self.summaries = {}
+        self.accused = {}
         self.refresh()
 
     def refresh(self):
@@ -52,6 +53,15 @@ class State:
             self.leads, self.flags, self.cases, self.cleared = leads, flags, found, cleared
             self.documents = {m["document_id"]: p for p in docs_dir.iterdir() if (m := FILENAME.match(p.name))}
             self.summaries = {}
+        self.refresh_accusations()
+
+    def refresh_accusations(self):
+        try:
+            standing = Client(DATASET).accusations()["accusations"]
+        except Exception:  # offline or token expired: keep what we knew
+            return
+        # Several accusations per person are possible on Practice; a correct one wins over earlier attempts.
+        self.accused = {a["name"]: a for a in sorted(standing, key=lambda a: (a.get("correct") is True, a["inserted_at"]))}
 
 
 state = State()
@@ -114,7 +124,7 @@ def overview():
     except (ApiError, Exception):  # the token may be missing or expired; the UI still works offline
         usage = None
     runs = sorted(runs_dir(DATASET).glob("*.jsonl"))
-    return {"dataset": DATASET, "usage": usage, "leads": len(state.leads), "flags": len(state.flags),
+    return {"dataset": DATASET, "usage": usage, "leads": len(state.leads), "flags": sum(f.check in CASE_CHECKS for f in state.flags),
             "cases": len(state.cases), "cleared": len(state.cleared), "documents": len(state.documents),
             "running": state.running, "latest_run": runs[-1].stem if runs else None,
             "narration": config.GEMINI_MODEL if config.GEMINI_API_KEY else "templates"}
@@ -148,7 +158,12 @@ def people():
 
 @app.get("/api/cases")
 def list_cases():
-    return [{**asdict(c), "checklist": proof.checklist(asdict(c), _case_flags(c))} for c in state.cases]
+    return [{**asdict(c), "checklist": proof.checklist(asdict(c), _case_flags(c)), "accusation": _accusation(c)} for c in state.cases]
+
+
+def _accusation(case):
+    a = state.accused.get(case.name)
+    return {"id": a["accusation_id"], "at": a["inserted_at"], "correct": a.get("correct")} if a else None
 
 
 @app.get("/api/cases/{person_id}/{scheme}")
@@ -162,7 +177,7 @@ def case_detail(person_id: str, scheme: str):
     return {"case": asdict(case), "person": _staff(con, {person_id}).get(person_id), "reasoning": case.reasoning(),
             "checklist": proof.checklist(asdict(case), flags), "flags": flags, "documents": documents,
             "ledger": [dict(zip(("entry", "date", "source", "memo", "amount", "preparer", "approver"), r)) for r in ledger],
-            "why_not_them": _why_not_them(con, case)}
+            "why_not_them": _why_not_them(con, case), "accusation": _accusation(case)}
 
 
 @app.get("/api/cases/{person_id}/{scheme}/summary")
@@ -288,6 +303,8 @@ def accuse(req: AccuseRequest):
     if not req.submit:
         return {"dry_run": True, "body": body}
     try:
-        return {"dry_run": False, "response": Client(DATASET).accuse(**body)}
+        response = Client(DATASET).accuse(**body)
+        state.refresh_accusations()
+        return {"dry_run": False, "response": response}
     except ApiError as e:
         raise HTTPException(400, str(e))
