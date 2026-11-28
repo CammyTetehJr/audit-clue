@@ -179,3 +179,10 @@ which schemes are real before going deeper.
   needs his personnel file. Wave two requests one payroll entry for each person a document names who has no case yet.
 - A daily travel allowance is "allowance per travel policy; no receipt required" (Robin P. Fenfield, EC-6999). The claim
   check now leaves such lines out before comparing with receipts; this was a false case before the fix.
+- Deliveries that never arrived have a ledger tell after all (the Docs worked example): small goods invoices paid
+  within 2 days by a supplier normally paid after about a month. Ostmark is paid in 30 to 36 days; Nora's four
+  invoices (149.96 to 1,547.82) were paid in 1 to 4. `small_invoices_paid_at_once` flags 2 suppliers on Practice
+  (Ostmark first) and 12 on the Final.
+- Expense leads request the claim nearest the second-approval limit, not the latest: Emil's inflated claim EC-5633
+  (499.20) was his highest near the limit.
+- Rehearsal after both: 6 of 6 Practice culprits with 32 units, no false case at any budget.

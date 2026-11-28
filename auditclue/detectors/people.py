@@ -28,7 +28,7 @@ def claims_under_second_approval(con, min_claims=5):
         return []
     rows = query(con, """
         SELECT claimant_id, any_value(claimant) AS name, count(*) AS total,
-               list(entry ORDER BY date DESC) FILTER (WHERE amount >= ? * 0.9 AND amount < ?) AS near
+               list(entry ORDER BY amount DESC) FILTER (WHERE amount >= ? * 0.9 AND amount < ?) AS near  -- nearest the limit first
         FROM claims GROUP BY claimant_id
     """, [threshold, threshold])
     return [Lead("inflated_expenses",
