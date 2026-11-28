@@ -66,6 +66,17 @@ Look-alikes: /2 staged billing with a dated explanation; Grenway re-keys whose o
 
 Probe: cite 4 payroll entries per 2025 hire against each payroll and HR person; 8 matched for Lucas.
 
+### Inflated expense claims (Emil K. Merwood, department manager)
+
+| Layer | Tell |
+|---|---|
+| Ledger (free) | many own claims just under the USD 500 second-approval line |
+| Claim form vs receipt | claimed 499.20, receipt total 395.63 |
+| Correspondence | AP: "One receipt total differs from the amount claimed"; claimant: "The amounts are as submitted." |
+| Change history | claimant registered his own expense reimbursement account |
+
+Probe: cite all of a claimant's claims; 24 of 79 matched.
+
 ### Finding them: rare correspondence
 
 `evidence.extract_messages` + `rare_messages` list messages whose wording (ids masked) appears at most 3 times. Generic workflow mail repeats; guilty phrasing does not.
