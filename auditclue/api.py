@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import time
 from datetime import datetime, timezone
 
@@ -11,6 +12,8 @@ from . import config
 
 RETRY_STATUSES = {429, 503}
 FREE_FILES = {"ledger": "ledger.csv.gz", "records": "records.zip"}
+# Transaction IDs become cache file names, so keep them to a plain token like GJ-2025-0000781.
+TXN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
 
 class ApiError(RuntimeError):
@@ -101,6 +104,8 @@ class Client:
         return r
 
     def _cache_path(self, txn_id):
+        if not TXN_ID.fullmatch(txn_id):
+            raise ApiError(f"Invalid transaction ID: {txn_id!r}")
         return self.pbc_dir / f"{txn_id}.json"
 
     def _log(self, filename, record):
