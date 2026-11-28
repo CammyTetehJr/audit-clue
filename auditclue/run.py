@@ -5,7 +5,7 @@ from dataclasses import asdict
 from . import cases, checks, config, data
 from .api import Client
 from .detectors import run_all
-from .events import Recorder
+from .events import Recorder, read_events
 from .planner import plan
 
 CASE_CHECKS = {"paid_to_other_holder", "salary_to_other_holder", "claim_exceeds_receipts", "self_accepted_goods",
@@ -22,7 +22,8 @@ def run_pipeline(dataset, budget, recorder=None):
     con = data.connect(dataset)
     client = Client(dataset)
     docs_dir = config.data_dir(dataset) / "docs"
-    rec.emit("run_started", dataset=dataset, budget=budget)
+    if not read_events(rec.path):  # the server announces the run before starting this thread
+        rec.emit("run_started", dataset=dataset, budget=budget)
 
     rec.emit("stage", stage="detect")
     leads = run_all(con)
@@ -35,7 +36,7 @@ def run_pipeline(dataset, budget, recorder=None):
     for r in requests:
         rec.emit("planned", entry=r.entry, scheme=r.scheme, why=r.why)
 
-    rec.emit("stage", stage="investigate")
+    rec.emit("stage", stage="investigate", total=len(requests))
     for r in requests:
         rec.emit("request", entry=r.entry, scheme=r.scheme, why=r.why)
         resp = client.pbc([r.entry], reason=f"{r.scheme}: {r.why}")
@@ -46,7 +47,7 @@ def run_pipeline(dataset, budget, recorder=None):
         rec.emit("documents", entry=r.entry, documents=documents)
         rec.emit("units", used=resp["usage"]["metered_units"])
 
-    rec.emit("stage", stage="check")
+    rec.emit("stage", stage="check", documents=sum(1 for _ in docs_dir.iterdir()))
     flags = checks.run_all(docs_dir, standard_cost(con))
     for f in flags:
         if f.check in CASE_CHECKS:

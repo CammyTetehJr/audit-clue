@@ -5,9 +5,9 @@ import { AccusationBody, api, CaseDetail, caseStatus, formatDate, money, Narrati
 import { useOverview } from "../App";
 import { DocumentLink } from "../components/documents";
 import { Narration } from "../components/Narration";
-import { Modal, Skeleton, Status, Tabs, useToast } from "../components/ui";
+import { Modal, Skeleton, Spinner, Status, Tabs, useToast } from "../components/ui";
 import { invalidate } from "../data";
-import { prefetchCase, useCase, useCases, useCaseSummary } from "../hooks";
+import { prefetchCase, useCase, useCases, useCaseSummary, useRefreshWhilePending } from "../hooks";
 
 type Tab = "summary" | "ledger" | "people" | "accusation";
 
@@ -25,6 +25,7 @@ function SummaryTab({ detail, summary }: { detail: CaseDetail; summary: Narrativ
       <section>
         <h2 style={{ marginBottom: 8 }}>What the documents show</h2>
         <Narration narrative={summary} note="Written by {source} from the case facts only." />
+        {summary?.pending ? <p className="waiting" style={{ marginTop: 10 }}><Spinner label="Writing the summary" /> Gemini is writing a fuller summary. It replaces this one when ready, usually within a minute.</p> : null}
       </section>
       <section>
         <h2 style={{ marginBottom: 4 }}>Proof</h2>
@@ -179,7 +180,8 @@ function AccusationTab({ detail, onSubmitted }: { detail: CaseDetail; onSubmitte
 
 function CaseView({ personId, scheme }: { personId: string; scheme: string }) {
   const { data: detail, error } = useCase(personId, scheme);
-  const { data: summary } = useCaseSummary(personId, scheme);
+  const { data: summary, reload: reloadSummary } = useCaseSummary(personId, scheme);
+  useRefreshWhilePending(summary?.pending, reloadSummary);
   const [tab, setTab] = useState<Tab>("summary");
 
   if (!detail && error) return <div className="page"><div className="notice danger">This case could not be opened. {error}</div></div>;

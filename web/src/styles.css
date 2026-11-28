@@ -201,7 +201,8 @@ label.label { display: grid; gap: 6px; color: var(--text-2); font-size: 13px; }
   .narration { overflow-wrap: anywhere; }
   .runs-layout { grid-template-columns: minmax(0, 1fr); }
   .keys-hint { display: none; }
-  .sidebar-foot { display: none; }
+  .sidebar-foot { margin-top: 0; width: 100%; }
+  .sidebar-foot > div { display: none; }
   .master-detail { grid-template-columns: minmax(0, 1fr); height: auto; }
   .master { border-right: 0; max-height: 40vh; }
   .page { padding: 20px 16px 48px; }
@@ -218,3 +219,13 @@ label.label { display: grid; gap: 6px; color: var(--text-2); font-size: 13px; }
 .sources { margin: 0; padding-left: 20px; color: var(--text-3); font-size: 13px; display: grid; gap: 2px; }
 .sources li { break-inside: avoid; padding: 1px 0; }
 .proof-item { align-items: start; }
+
+/* Progress */
+.spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--accent); display: inline-block; animation: spin 0.8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.run-indicator { display: grid; gap: 4px; padding: 10px 8px; margin: 0 -8px; border-radius: var(--radius); background: var(--accent-soft); color: var(--text); text-decoration: none; font-size: 13px; }
+.run-indicator:hover { text-decoration: none; filter: brightness(1.15); }
+.run-indicator .row { --gap: 8px; }
+.run-indicator small { color: var(--text-2); }
+.waiting { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
+.step .now { color: var(--text-2); font-size: 12.5px; }

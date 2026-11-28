@@ -9,9 +9,12 @@ export type Overview = {
   cleared: number;
   documents: number;
   running: string | null;
+  run_progress: RunProgress | null;
   latest_run: string | null;
   narration: string;
 };
+
+export type RunProgress = { run_id: string; started: string | null; stage: string; requested: number; total: number | null; documents: number | null };
 
 export type Person = { person_id: string; name: string; title: string; employee_no?: string; status: "case" | "lead" | "cleared"; schemes: string[] };
 export type ChecklistItem = { label: string; met: boolean; evidence: string[]; entries: string[] };
@@ -46,8 +49,8 @@ export type CaseDetail = {
 
 export type AccusationBody = { name: string; employee_id: string; transaction_ids: string[]; document_ids: string[]; reasoning: string };
 export type Clearance = { subject: string; reason: string };
-export type Narrative = { text: string; source: string; labels?: Record<string, string> };
-export type Run = { run_id: string; events: number; budget: number | null; started: string | null; finished: boolean; cases: number | null; cleared: number | null };
+export type Narrative = { text: string; source: string; labels?: Record<string, string>; pending?: boolean };
+export type Run = { run_id: string; events: number; budget: number | null; started: string | null; finished: boolean; closed: boolean; cases: number | null; cleared: number | null };
 export type RunEvent = { seq: number; at: string; kind: string; [key: string]: unknown };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -113,4 +116,23 @@ export function caseStatus(c: { checklist: ChecklistItem[]; accusation: Accusati
   if (c.accusation) return { label: "Accused", tone: "accent" };
   if (c.checklist.every((i) => i.met)) return { label: "Ready to accuse", tone: "warning" };
   return { label: "Needs evidence", tone: "" };
+}
+
+// What a run is doing now, in words.
+export function stageText(stage: string, p: { requested?: number; total?: number | null; documents?: number | null }) {
+  switch (stage) {
+    case "detect": return "Screening the ledger";
+    case "plan": return "Choosing which entries to request";
+    case "investigate": return p.total ? `Requesting documents, ${p.requested ?? 0} of ${p.total}` : "Requesting documents";
+    case "check": return p.documents ? `Checking ${p.documents.toLocaleString("en-US")} documents` : "Checking documents";
+    case "cases": return "Building cases";
+    case "summary": return "Writing the summary";
+    default: return "Starting";
+  }
+}
+
+export function duration(seconds: number) {
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return m ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
 }
