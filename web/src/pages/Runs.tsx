@@ -7,8 +7,8 @@ import { DocumentLink } from "../components/documents";
 import { Narration } from "../components/Narration";
 import { StartRunButton } from "../components/StartRun";
 import { Segmented, Skeleton, Spinner, Status } from "../components/ui";
-import { invalidate } from "../data";
-import { useElapsed, useRefreshWhilePending, useRunSummary, useRuns } from "../hooks";
+import { invalidate, prime } from "../data";
+import { prefetchRunLog, prefetchRunSummary, useElapsed, useRefreshWhilePending, useRunLog, useRunSummary, useRuns } from "../hooks";
 
 const STAGES = [
   { id: "detect", label: "Leads found", kind: "lead" },
@@ -105,7 +105,19 @@ function RunDetail({ run }: { run: Run }) {
   const { overview, reload } = useOverview();
   const [speed, setSpeed] = useState<Speed>("instant");
   const [replayKey, setReplayKey] = useState(0);
-  const { events, done } = useRunEvents(run.run_id, speed, !run.closed, replayKey);
+  const [replaying, setReplaying] = useState(false);
+
+  // A closed run is read whole from the cache; only a live run or a chosen replay is streamed.
+  const streaming = !run.closed || replaying;
+  const stream = useRunEvents(streaming ? run.run_id : undefined, speed, !run.closed, replayKey);
+  const { data: log } = useRunLog(streaming ? null : run.run_id);
+  const events = streaming ? stream.events : log ?? [];
+  const done = streaming ? stream.done : !!log;
+  const replay = (next: Speed) => {
+    setSpeed(next);
+    setReplaying(next !== "instant");
+    setReplayKey((k) => k + 1);
+  };
 
   const has = (kind: string) => events.some((e) => e.kind === kind);
   const of = (kind: string) => events.filter((e) => e.kind === kind);
@@ -119,8 +131,9 @@ function RunDetail({ run }: { run: Run }) {
   }, [summaryReady]);
 
   useEffect(() => {
-    // A live run just closed: refresh everything it may have changed.
+    // A live run just closed: keep its events as the cached log and refresh everything it may have changed.
     if (done && !run.closed && has("run_finished")) {
+      prime(`run-log:${run.run_id}`, stream.events);
       reload();
       ["runs", "cases", "case", "people", "cleared"].forEach(invalidate);
     }
@@ -135,6 +148,8 @@ function RunDetail({ run }: { run: Run }) {
   const failed = events.find((e) => e.kind === "run_failed");
   const units = [...events].reverse().find((e) => e.kind === "units");
   const progress = { requested: of("request").length, total: stageEvent?.total as number | undefined, documents: stageEvent?.documents as number | undefined };
+
+  if (!streaming && !log) return <div className="stack"><Skeleton lines={10} /></div>;
 
   return (
     <div className="stack" style={{ ["--gap" as string]: "20px" }}>
@@ -152,9 +167,9 @@ function RunDetail({ run }: { run: Run }) {
           : <Status tone="success">Finished</Status>}
         {run.closed ? (
           <>
-            <Segmented label="Playback speed" value={speed} onChange={(v) => { setSpeed(v); setReplayKey((k) => k + 1); }}
+            <Segmented label="Playback speed" value={speed} onChange={replay}
               options={[{ id: "instant", label: "Instant" }, { id: "25", label: "25x" }, { id: "5", label: "5x" }]} />
-            <button className="btn small" onClick={() => setReplayKey((k) => k + 1)}>Replay</button>
+            <button className="btn small" onClick={() => replay(speed === "instant" ? "25" : speed)}>Replay</button>
           </>
         ) : null}
       </div>
@@ -199,11 +214,15 @@ export function Runs() {
   const { data: runs, reload } = useRuns();
 
   useEffect(() => { reload(); }, [overview?.running]);
+  useEffect(() => {
+    runs?.filter((r) => r.closed).forEach((r) => prefetchRunLog(r.run_id));
+    runs?.filter((r) => r.summarised).forEach((r) => prefetchRunSummary(r.run_id));
+  }, [runs]);
 
   // A run that was just started may not be in the list yet: show it at once and keep asking until it is.
   const listed = runs?.find((r) => r.run_id === runId);
   const placeholder: Run | undefined = runId && runs && !listed
-    ? { run_id: runId, events: 0, budget: null, started: null, finished: false, closed: false, cases: null, cleared: null }
+    ? { run_id: runId, events: 0, budget: null, started: null, finished: false, closed: false, summarised: false, cases: null, cleared: null }
     : undefined;
   useEffect(() => {
     if (!placeholder) return;
@@ -233,7 +252,8 @@ export function Runs() {
         <div className="runs-layout">
           <nav className="panel" aria-label="Runs">
             {list.map((r) => (
-              <a key={r.run_id} href={`/runs/${r.run_id}`} onClick={(e) => { e.preventDefault(); navigate(`/runs/${r.run_id}`); }}
+              <a key={r.run_id} href={`/runs/${r.run_id}`} onMouseEnter={() => r.closed && prefetchRunLog(r.run_id)}
+                onClick={(e) => { e.preventDefault(); navigate(`/runs/${r.run_id}`); }}
                 className={`master-item ${selected?.run_id === r.run_id ? "on" : ""}`}>
                 {r.started ? formatDate(r.started) : "Just started"}
                 <small>{r.closed ? `${r.cases ?? 0} cases, ${r.cleared ?? 0} cleared, ${r.budget ?? 0} units` : r.finished ? "Writing the summary" : "Running"}</small>
