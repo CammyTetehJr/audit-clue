@@ -1,0 +1,57 @@
+# Patterns learned on Practice
+
+What the data looks like, which signals are real, and which are planted look-alikes.
+Every look-alike below was confirmed with documents or a wrong Practice accusation.
+
+## How the case is built
+
+- Each fraud comes with an **innocent look-alike** and a **person a hasty reader blames**. A single strong signal is never enough.
+- The free **policies** (`records.zip/policy/*.html`) are the rulebook. A finding only counts if it breaks one of them.
+- Practice feedback: `correct` needs the right person **and** one cited entry from their scheme. Citing all of a person's entries (up to 100) and still getting `false` means they are innocent.
+
+## Policy rules (Anron, Practice)
+
+| Policy | Rule | What a breach looks like |
+|---|---|---|
+| POL-EXP | second approval from USD 500, receipt from USD 60, daily allowance without receipt | receipts reused or inflated; allowances are allowed |
+| POL-PAY | duplicate check override by AP **with reason**; supplier bank changes via supplier maintenance; payroll bank changes need a signed employee form | bank detail changed by someone else, or without a form |
+| POL-PROC | PO required; three-way match for goods; new suppliers set up by supplier maintenance; **declare interests before** the supplier is taken on | undeclared or late-declared interest; goods paid without receipt |
+| POL-DOA | journals approved in workflow, outside it only under a written delegation | override approval with no delegation in the register or mail |
+| POL-REV | goods recognised on shipment; bill and hold only under a signed agreement; holds released by billing or sales are logged | sales without shipment, hold released without agreement |
+
+## One PBC request returns
+
+| Entry type | Documents |
+|---|---|
+| AP invoice | PO, supplier invoice, AP voucher (duplicate check, override by), goods receipt and stores log, payment instruction and confirmation, payee setup, account holder, vendor master (terms, account, registry no), registry extract (owners, officers), contract file, vendor bank change history, bank statement line, correspondence, change history (who onboarded the supplier) |
+| Expense claim | claim form (lines, merchants), receipts (jpg, pdf), claims list for the employee, personnel file (household, address, accounts), payee setup, bank statement |
+| Payroll | payslip, timesheet, personnel file, payroll bank change history, HR actions (termination, rehire, resignation_withdrawn) |
+| Manual wire | journal voucher (prepared, approved, approval route), wire instruction, payee setup (who keyed the account), registry extract, change history |
+
+## Confirmed look-alikes (do not accuse)
+
+| Signal | Why it is innocent | Evidence that clears it |
+|---|---|---|
+| Sales rep with dozens of claims just under 500 | daily allowances need no receipt | POL-EXP, claim form note |
+| Supplier paid into an employee's own account | interest declared before onboarding | disclosures register date vs vendor master onboarded date |
+| Invoice re-keyed with R-, A-, CR- prefix | original was voided first, paid once | "Void duplicate entry" journal in the ledger |
+| Invoice re-keyed with /2 suffix and paid twice | staged billing | correspondence "bills each stage at the same amount" dated before the invoice |
+| AP specialist overrode a flagged duplicate | allowed by POL-PAY | AP voucher + policy |
+| Finance manager self-approved wires via override | written delegation from the controller | delegations register, delegation emails |
+| Employee paid after final pay | resignation withdrawn, rehire with timesheets, severance | HR actions in change history, timesheet |
+| Requester says "delivered direct to site", stores says not booked | stores log exists for the order | goods receipt with stores log entry |
+| Late lease renewal at new rent | board minute and renewal agreement | lease LS-04R, rent schedule matches wires |
+| Owner surname matches an employee | names come from a small pool | none needed, ignore |
+
+## Signals still open (no culprit found yet)
+
+- Interest declared **after** the supplier was already paid (Jundale, Ternport, Dellport): probe said innocent for the declarer.
+- Sales invoices with no shipment entry (889, about 5.5M): likely service revenue, needs splitting by revenue account.
+- Credit notes larger than the customer's total sales (Iskgate, Estridge).
+- Expense receipts (jpg, pdf) not yet compared across claims for reuse.
+
+## Wrong Practice accusations so far
+
+Leslie K. Dunman, Esme Y. Hartman, Aisha V. Blackwick, Kofi D. Mercombe, Vera D. Cromton, Quinn K. Pemworth,
+Nora S. Keston, Lena T. Winley, Peter T. Greenmore, Laura E. Winwood, Dev K. Mercombe, Mateo H. Bradbrook,
+Priya L. Everridge, Sofia G. Garbrook. Treat them as cleared for the entries cited.
