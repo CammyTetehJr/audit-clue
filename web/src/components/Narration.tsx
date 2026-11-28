@@ -1,6 +1,6 @@
 import { Fragment, useMemo } from "react";
 import { Narrative } from "../api";
-import { useDocumentLabels, useOpenDocument } from "./documents";
+import { useOpenDocument } from "./documents";
 import { Skeleton } from "./ui";
 
 const CITATION = /\[(doc-[0-9a-f]+(?:\s*,\s*doc-[0-9a-f]+)*)\]/g;
@@ -23,16 +23,15 @@ export function Narration({ narrative, note }: { narrative: Narrative | null; no
     return { parts, sources };
   }, [narrative]);
 
-  const labels = useDocumentLabels(sources);
-
-  if (!narrative) return <Skeleton lines={3} />;
+  if (!narrative) return <Skeleton lines={5} />;
+  const labels = narrative.labels ?? {};
   return (
     <div className="stack" style={{ ["--gap" as string]: "10px" }}>
       <p className="narration">
         {parts.map((part, i) =>
           typeof part === "string" ? <Fragment key={i}>{part}</Fragment> : (
             <sup key={i} className="cite">
-              {part.map((n) => <button key={n} onClick={() => open(sources[n - 1])} aria-label={`Open source ${n}`}>{n}</button>)}
+              {part.map((n) => <button key={n} onClick={() => open(sources[n - 1])} aria-label={`Open source ${n}: ${labels[sources[n - 1]] ?? "document"}`}>{n}</button>)}
             </sup>
           ),
         )}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useOverview } from "../App";
+import { invalidate } from "../data";
 import { Modal, useToast } from "./ui";
 
 export function StartRunButton({ primary = false }: { primary?: boolean }) {
@@ -32,6 +33,7 @@ function StartRunModal({ onClose }: { onClose: () => void }) {
     try {
       const { run_id } = await api.startRun(budget);
       reload();
+      invalidate("runs");
       toast(budget ? `Run started. It can spend up to ${budget} units.` : "Run started from the documents already held.");
       onClose();
       navigate(`/runs/${run_id}`);

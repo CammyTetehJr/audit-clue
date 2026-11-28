@@ -74,21 +74,6 @@ export function DocumentProvider({ children }: { children: ReactNode }) {
   );
 }
 
-// Readable names for document IDs, e.g. "Goods receipt 12132", fetched once per ID.
-const labelCache: Record<string, Promise<string>> = {};
-
-export function useDocumentLabels(ids: string[]) {
-  const [labels, setLabels] = useState<Record<string, string>>({});
-  const key = ids.join(",");
-  useEffect(() => {
-    ids.forEach((id) => {
-      labelCache[id] ??= api.documentMeta(id).then((m) => `${sentence(m.type)} ${m.ref}`).catch(() => "Document");
-      labelCache[id].then((label) => setLabels((l) => ({ ...l, [id]: label })));
-    });
-  }, [key]);
-  return labels;
-}
-
 export function DocumentLink({ id, label }: { id: string; label?: string }) {
   const open = useOpenDocument();
   return <button className="link-btn" onClick={() => open(id)}>{label ?? id}</button>;

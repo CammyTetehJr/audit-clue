@@ -1,8 +1,9 @@
 import { Search } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { api, Clearance, Person, schemeName } from "../api";
+import { schemeName } from "../api";
 import { Segmented, Skeleton, Status } from "../components/ui";
+import { prefetchCase, useCleared, usePeople } from "../hooks";
 
 type Filter = "all" | "case" | "lead" | "cleared";
 const statusLabel = { case: ["Case", "danger"], lead: ["Lead", "warning"], cleared: ["Cleared", "success"] } as const;
@@ -10,18 +11,14 @@ const statusLabel = { case: ["Case", "danger"], lead: ["Lead", "warning"], clear
 export function People() {
   const [params, setParams] = useSearchParams();
   const filter = (params.get("status") as Filter) || "all";
-  const [people, setPeople] = useState<Person[] | null>(null);
-  const [cleared, setCleared] = useState<Clearance[]>([]);
+  const { data: people } = usePeople();
+  const { data: cleared } = useCleared();
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
 
-  useEffect(() => {
-    api.people().then(setPeople);
-    api.cleared().then(setCleared);
-  }, []);
 
-  const reasons = useMemo(() => Object.fromEntries(cleared.map((c) => [c.subject, c.reason])), [cleared]);
-  const suppliers = cleared.filter((c) => !c.subject.startsWith("p-"));
+  const reasons = useMemo(() => Object.fromEntries((cleared ?? []).map((c) => [c.subject, c.reason])), [cleared]);
+  const suppliers = (cleared ?? []).filter((c) => !c.subject.startsWith("p-"));
   const shown = (people ?? []).filter((p) => (filter === "all" || p.status === filter) && `${p.name} ${p.title} ${p.person_id}`.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -42,7 +39,7 @@ export function People() {
         </div>
       </div>
       <section className="panel">
-        {!people ? <div className="panel-body"><Skeleton /></div> : (
+        {!people || !cleared ? <div className="panel-body"><Skeleton lines={8} /></div> : (
           <table className="table">
             <thead><tr><th style={{ width: "30%" }}>Person</th><th style={{ width: 110 }}>Status</th><th>Lead or scheme</th><th>Why cleared</th></tr></thead>
             <tbody>
@@ -50,7 +47,9 @@ export function People() {
                 const caseScheme = p.status === "case" ? p.schemes.find((x) => !x.startsWith("self_approval_outside")) ?? p.schemes[0] : null;
                 const [label, tone] = statusLabel[p.status];
                 return (
-                  <tr key={p.person_id} className={caseScheme ? "clickable" : ""} onClick={() => caseScheme && navigate(`/cases/${p.person_id}/${caseScheme}`)}>
+                  <tr key={p.person_id} className={caseScheme ? "clickable" : ""}
+                    onMouseEnter={() => caseScheme && prefetchCase(p.person_id, caseScheme)}
+                    onClick={() => caseScheme && navigate(`/cases/${p.person_id}/${caseScheme}`)}>
                     <td><strong>{p.name}</strong><div className="secondary">{p.title}</div></td>
                     <td><Status tone={tone}>{label}</Status></td>
                     <td className="secondary">{p.schemes.map((x) => schemeName[x] ?? x).join(", ")}</td>
@@ -63,7 +62,7 @@ export function People() {
           </table>
         )}
       </section>
-      {(filter === "all" || filter === "cleared") && suppliers.length ? (
+      {people && cleared && (filter === "all" || filter === "cleared") && suppliers.length ? (
         <section className="panel">
           <div className="panel-head"><h2>Suppliers cleared</h2><span className="tertiary">{suppliers.length}</span></div>
           <table className="table">

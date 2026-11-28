@@ -1,12 +1,14 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { ReactNode, useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, checkName, formatDate, Narrative, Run, RunEvent, schemeName } from "../api";
+import { checkName, formatDate, Run, RunEvent, schemeName } from "../api";
 import { useOverview } from "../App";
 import { DocumentLink } from "../components/documents";
 import { Narration } from "../components/Narration";
 import { StartRunButton } from "../components/StartRun";
 import { Segmented, Skeleton, Status } from "../components/ui";
+import { invalidate } from "../data";
+import { useRunSummary, useRuns } from "../hooks";
 
 const STAGES = [
   { id: "detect", label: "Leads found", kind: "lead" },
@@ -21,16 +23,22 @@ type Speed = "instant" | "25" | "5";
 function useRunEvents(runId: string | undefined, speed: Speed, live: boolean, replayKey: number) {
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [done, setDone] = useState(false);
+  const buffer = useRef<RunEvent[]>([]);
   useEffect(() => {
     if (!runId) return;
     setEvents([]);
     setDone(false);
+    buffer.current = [];
+    let frame = 0;
+    // Render at most once per frame however fast events arrive.
+    const flush = () => { frame = 0; const next = buffer.current; buffer.current = []; setEvents((prev) => [...prev, ...next]); };
     const rate = live || speed === "instant" ? 0 : Number(speed);
     const source = new EventSource(`/api/runs/${runId}/events?speed=${rate}`);
-    source.onmessage = (m) => setEvents((prev) => [...prev, JSON.parse(m.data)]);
-    source.addEventListener("end", () => { source.close(); setDone(true); });
-    source.onerror = () => { source.close(); setDone(true); };
-    return () => source.close();
+    source.onmessage = (m) => { buffer.current.push(JSON.parse(m.data)); frame ||= requestAnimationFrame(flush); };
+    const finish = () => { source.close(); flush(); setDone(true); };
+    source.addEventListener("end", finish);
+    source.onerror = finish;
+    return () => { source.close(); cancelAnimationFrame(frame); };
   }, [runId, speed, live, replayKey]);
   return { events, done };
 }
@@ -79,20 +87,20 @@ function RunDetail({ run }: { run: Run }) {
   const { reload } = useOverview();
   const [speed, setSpeed] = useState<Speed>("instant");
   const [replayKey, setReplayKey] = useState(0);
-  const [summary, setSummary] = useState<Narrative | null>(null);
   const { events, done } = useRunEvents(run.run_id, speed, !run.finished, replayKey);
+  const { data: summary } = useRunSummary(run.finished ? run.run_id : null);
 
   useEffect(() => {
-    setSummary(null);
-    if (done && events.some((e) => e.kind === "run_finished")) {
+    // A live run just finished: refresh everything it may have changed.
+    if (done && !run.finished && events.some((e) => e.kind === "run_finished")) {
       reload();
-      api.runSummary(run.run_id).then(setSummary).catch(() => undefined);
+      ["runs", "cases", "case", "people", "cleared"].forEach(invalidate);
     }
-  }, [done, run.run_id]);
+  }, [done]);
 
   const count = (kind: string) => events.filter((e) => e.kind === kind).length;
   const stage = [...events].reverse().find((e) => e.kind === "stage")?.stage;
-  const finished = events.find((e) => e.kind === "run_finished");
+  const finished = run.finished || events.some((e) => e.kind === "run_finished");
   const failed = events.find((e) => e.kind === "run_failed");
   const of = (kind: string) => events.filter((e) => e.kind === kind);
   const units = [...events].reverse().find((e) => e.kind === "units");
@@ -107,7 +115,7 @@ function RunDetail({ run }: { run: Run }) {
           </p>
         </div>
         <span className="spacer" />
-        {finished ? <Status tone="success">Finished</Status> : failed ? <Status tone="danger">Stopped</Status> : <Status tone="accent">{run.finished ? "Replaying" : "Running"}</Status>}
+        {failed ? <Status tone="danger">Stopped</Status> : !done ? <Status tone="accent">{run.finished ? "Replaying" : "Running"}</Status> : <Status tone="success">Finished</Status>}
         {run.finished ? (
           <>
             <Segmented label="Playback speed" value={speed} onChange={(v) => { setSpeed(v); setReplayKey((k) => k + 1); }}
@@ -119,7 +127,7 @@ function RunDetail({ run }: { run: Run }) {
 
       <div className="stepper">
         {STAGES.map((st) => (
-          <div key={st.id} className={`step ${stage === st.id && !finished ? "active" : ""}`}>
+          <div key={st.id} className={`step ${stage === st.id && !done ? "active" : ""}`}>
             <span>{st.label}</span>
             <strong>{count(st.kind)}</strong>
           </div>
@@ -132,7 +140,7 @@ function RunDetail({ run }: { run: Run }) {
         <section className="panel">
           <div className="panel-head"><h2>Summary</h2></div>
           <div className="panel-body">
-            <Narration narrative={summary} note="Written by {source} from this run's log. Numbers point to the source documents." />
+            <Narration narrative={summary ?? null} note="Written by {source} from this run's log. Numbers point to the source documents." />
           </div>
         </section>
       ) : null}
@@ -141,7 +149,7 @@ function RunDetail({ run }: { run: Run }) {
         <div className="panel-head"><h2>Outcome</h2></div>
         <Group title="Cases built" events={of("case")} open />
         <Group title="Leads cleared" events={of("cleared")} open />
-        {!of("case").length && !of("cleared").length ? <div className="panel-body secondary">{finished ? "This run built no cases." : "Cases appear here as the run reaches them."}</div> : null}
+        {!of("case").length && !of("cleared").length ? <div className="panel-body secondary">{done && finished ? "This run built no cases." : "Cases appear here as the run reaches them."}</div> : null}
       </section>
 
       <section className="panel">
@@ -159,9 +167,9 @@ export function Runs() {
   const { runId } = useParams();
   const navigate = useNavigate();
   const { overview } = useOverview();
-  const [runs, setRuns] = useState<Run[] | null>(null);
+  const { data: runs, reload } = useRuns();
 
-  useEffect(() => { api.runs().then(setRuns); }, [overview?.running, runId]);
+  useEffect(() => { reload(); }, [overview?.running]);
   const selected = useMemo(() => runs?.find((r) => r.run_id === runId) ?? runs?.[0], [runs, runId]);
 
   return (

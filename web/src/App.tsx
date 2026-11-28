@@ -1,7 +1,8 @@
 import { FolderSearch, LayoutDashboard, PlayCircle, Users } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
-import { api, Overview, sentence } from "./api";
+import { Overview, sentence } from "./api";
+import { useOverviewData } from "./hooks";
 import { Cases } from "./pages/Cases";
 import { Home } from "./pages/Home";
 import { People } from "./pages/People";
@@ -11,11 +12,10 @@ const OverviewContext = createContext<{ overview: Overview | null; reload: () =>
 export const useOverview = () => useContext(OverviewContext);
 
 export function App() {
-  const [overview, setOverview] = useState<Overview | null>(null);
-  const reload = useCallback(() => { api.overview().then(setOverview).catch(() => undefined); }, []);
+  const { data, reload } = useOverviewData();
+  const overview = data ?? null;
 
   useEffect(() => {
-    reload();
     const timer = setInterval(reload, 8000);
     return () => clearInterval(timer);
   }, [reload]);

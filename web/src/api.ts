@@ -41,11 +41,12 @@ export type CaseDetail = {
   ledger: LedgerRow[];
   why_not_them: Bystander[];
   accusation: Accusation;
+  document_labels: Record<string, string>;
 };
 
 export type AccusationBody = { name: string; employee_id: string; transaction_ids: string[]; document_ids: string[]; reasoning: string };
 export type Clearance = { subject: string; reason: string };
-export type Narrative = { text: string; source: string };
+export type Narrative = { text: string; source: string; labels?: Record<string, string> };
 export type Run = { run_id: string; events: number; budget: number | null; started: string | null; finished: boolean; cases: number | null; cleared: number | null };
 export type RunEvent = { seq: number; at: string; kind: string; [key: string]: unknown };
 

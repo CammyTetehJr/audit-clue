@@ -91,6 +91,23 @@ await clickText(".segmented button", "Cases");
 await sleep(300);
 check("cases filter", (await page.$$(".table tbody tr.clickable")).length === 5);
 
+// Smoothness: no layout shift on first load or refresh (CLS above 0.05 fails)
+const stable = await browser.newPage();
+await stable.setViewport({ width: 1440, height: 900 });
+await stable.evaluateOnNewDocument(() => {
+  window.__cls = 0;
+  new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput) window.__cls += e.value; })).observe({ type: "layout-shift", buffered: true });
+});
+for (const path of ["/", "/cases/p-00105/fake_deliveries", "/runs", "/people"]) {
+  for (const step of ["load", "refresh"]) {
+    if (step === "load") await stable.goto(BASE + path, { waitUntil: "networkidle0" });
+    else await stable.reload({ waitUntil: "networkidle0" });
+    await sleep(1200);
+    const cls = await stable.evaluate(() => window.__cls);
+    check(`no layout shift on ${step} of ${path}`, cls < 0.05, `CLS ${cls.toFixed(3)}`);
+  }
+}
+
 check("no browser errors", errors.length === 0, errors.slice(0, 3).join(" | "));
 console.log(results.join("\n"));
 await browser.close();

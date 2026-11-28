@@ -1,16 +1,18 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { AccusationBody, api, Case, CaseDetail, caseStatus, formatDate, money, Narrative, schemeName, sentence } from "../api";
+import { AccusationBody, api, CaseDetail, caseStatus, formatDate, money, Narrative, schemeName, sentence } from "../api";
 import { useOverview } from "../App";
-import { DocumentLink, useDocumentLabels } from "../components/documents";
+import { DocumentLink } from "../components/documents";
 import { Narration } from "../components/Narration";
 import { Modal, Skeleton, Status, Tabs, useToast } from "../components/ui";
+import { invalidate } from "../data";
+import { prefetchCase, useCase, useCases, useCaseSummary } from "../hooks";
 
 type Tab = "summary" | "ledger" | "people" | "accusation";
 
 function SummaryTab({ detail, summary }: { detail: CaseDetail; summary: Narrative | null }) {
-  const docType = useDocumentLabels(detail.checklist.flatMap((i) => i.evidence));
+  const docType = detail.document_labels;
   const total = detail.ledger.reduce((sum, r) => sum + r.amount, 0);
   return (
     <div className="stack" style={{ ["--gap" as string]: "24px" }}>
@@ -149,7 +151,7 @@ function AccusationTab({ detail, onSubmitted }: { detail: CaseDetail; onSubmitte
               <tbody>
                 <tr><td className="secondary" style={{ width: 160 }}>Person</td><td>{review.name}, employee {review.employee_id}</td></tr>
                 <tr><td className="secondary">Ledger entries</td><td>{review.transaction_ids.length}: <span className="id">{review.transaction_ids.slice(0, 6).join(", ")}{review.transaction_ids.length > 6 ? " ..." : ""}</span></td></tr>
-                <tr><td className="secondary">Documents</td><td><div className="evidence-links" style={{ marginTop: 0 }}>{review.document_ids.map((id) => <DocumentLink key={id} id={id} />)}</div></td></tr>
+                <tr><td className="secondary">Documents</td><td><div className="evidence-links" style={{ marginTop: 0 }}>{review.document_ids.map((id) => <DocumentLink key={id} id={id} label={detail.document_labels[id]} />)}</div></td></tr>
                 <tr><td className="secondary">Reasoning</td><td>{review.reasoning}</td></tr>
               </tbody>
             </table>
@@ -175,23 +177,13 @@ function AccusationTab({ detail, onSubmitted }: { detail: CaseDetail; onSubmitte
   );
 }
 
-function CaseView({ personId, scheme, onChanged }: { personId: string; scheme: string; onChanged: () => void }) {
-  const [detail, setDetail] = useState<CaseDetail | null>(null);
-  const [summary, setSummary] = useState<Narrative | null>(null);
+function CaseView({ personId, scheme }: { personId: string; scheme: string }) {
+  const { data: detail, error } = useCase(personId, scheme);
+  const { data: summary } = useCaseSummary(personId, scheme);
   const [tab, setTab] = useState<Tab>("summary");
-  const [error, setError] = useState<string | null>(null);
 
-  const load = () => api.caseDetail(personId, scheme).then(setDetail).catch((e) => setError(e.message));
-  useEffect(() => {
-    setDetail(null);
-    setSummary(null);
-    setError(null);
-    load();
-    api.caseSummary(personId, scheme).then(setSummary).catch(() => undefined);
-  }, [personId, scheme]);
-
-  if (error) return <div className="page"><div className="notice danger">This case could not be opened. {error}</div></div>;
-  if (!detail) return <div className="page"><Skeleton lines={6} /></div>;
+  if (!detail && error) return <div className="page"><div className="notice danger">This case could not be opened. {error}</div></div>;
+  if (!detail) return <div className="page"><Skeleton lines={8} /></div>;
   const status = caseStatus({ checklist: detail.checklist, accusation: detail.accusation });
 
   return (
@@ -215,10 +207,10 @@ function CaseView({ personId, scheme, onChanged }: { personId: string; scheme: s
           { id: "accusation", label: "Accusation" },
         ]}
       />
-      {tab === "summary" ? <SummaryTab detail={detail} summary={summary} /> : null}
+      {tab === "summary" ? <SummaryTab detail={detail} summary={summary ?? null} /> : null}
       {tab === "ledger" ? <LedgerTab detail={detail} /> : null}
       {tab === "people" ? <PeopleTab detail={detail} /> : null}
-      {tab === "accusation" ? <AccusationTab detail={detail} onSubmitted={() => { load(); onChanged(); }} /> : null}
+      {tab === "accusation" ? <AccusationTab detail={detail} onSubmitted={() => { invalidate("case"); invalidate("overview"); invalidate("people"); }} /> : null}
     </div>
   );
 }
@@ -226,10 +218,11 @@ function CaseView({ personId, scheme, onChanged }: { personId: string; scheme: s
 export function Cases() {
   const { personId, scheme } = useParams();
   const navigate = useNavigate();
-  const [cases, setCases] = useState<Case[] | null>(null);
+  const { data: cases } = useCases();
   const [query, setQuery] = useState("");
-  const loadCases = () => api.cases().then(setCases);
-  useEffect(() => { loadCases(); }, []);
+
+  // Case files are small: fetch them all once so moving between cases is instant.
+  useEffect(() => { cases?.forEach((c) => prefetchCase(c.person_id, c.scheme)); }, [cases]);
 
   const shown = useMemo(
     () => (cases ?? []).filter((c) => `${c.name} ${schemeName[c.scheme] ?? c.scheme} ${c.person_id}`.toLowerCase().includes(query.toLowerCase())),
@@ -266,6 +259,7 @@ export function Cases() {
             const status = caseStatus(c);
             return (
               <a key={`${c.person_id}-${c.scheme}`} href={`/cases/${c.person_id}/${c.scheme}`}
+                onMouseEnter={() => prefetchCase(c.person_id, c.scheme)}
                 onClick={(e) => { e.preventDefault(); navigate(`/cases/${c.person_id}/${c.scheme}`); }}
                 className={`master-item ${current === c ? "on" : ""}`}>
                 <span>{c.name}</span>
@@ -277,7 +271,7 @@ export function Cases() {
         </div>
       </aside>
       <section className="detail">
-        {current ? <CaseView key={`${current.person_id}-${current.scheme}`} personId={current.person_id} scheme={current.scheme} onChanged={loadCases} />
+        {current ? <CaseView key={`${current.person_id}-${current.scheme}`} personId={current.person_id} scheme={current.scheme} />
           : cases?.length ? <div className="empty">Select a case to review it.</div> : null}
       </section>
     </div>
