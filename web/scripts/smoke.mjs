@@ -94,6 +94,11 @@ const expectedCases = (await (await fetch(BASE + "/api/people")).json()).filter(
 const shownCases = (await page.$$(".table tbody tr.clickable")).length;
 check("cases filter", shownCases === expectedCases, `${shownCases} of ${expectedCases}`);
 
+// The product name in the sidebar goes home
+await page.click(".sidebar .product");
+await sleep(500);
+check("product name navigates to overview", new URL(page.url()).pathname === "/" && (await text()).includes("Cases to review"), page.url());
+
 // Smoothness: no layout shift on first load or refresh (CLS above 0.05 fails)
 const stable = await browser.newPage();
 await stable.setViewport({ width: 1440, height: 900 });
