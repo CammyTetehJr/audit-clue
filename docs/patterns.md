@@ -44,6 +44,32 @@ Found by matching the worked example's exact wording, not by ledger statistics.
 
 How to apply: scan every correspondence for the guilty phrasing, then request the small invoices dated next to those messages and check the goods receipt.
 
+### Second payment into a private account (Callum E. Northwood, Vexford Security LLC)
+
+| Layer | Tell |
+|---|---|
+| Ledger (free) | invoice re-keyed with an R-, A- or CR- prefix, original also paid and never voided |
+| Vendor bank change history | supplier remittance account changed by a department manager, not supplier maintenance (breaks POL-PAY) |
+| Account holder | the new account belongs to a private person, not the supplier |
+| Correspondence | "use it for the reissued invoices", "reissued an invoice under a new number" |
+
+Look-alikes: /2 staged billing with a dated explanation; Grenway re-keys whose original was voided first.
+
+### Ghost employees (Lucas K. Fairmore, HR business partner)
+
+| Layer | Tell |
+|---|---|
+| Ledger (free) | first paid during 2025, no expense claims, pay far above peers in the same title |
+| Change history | employee record created by the HR person |
+| Payslip and account holder | salary paid into an account held by someone else |
+| Timesheet | identical hours every month |
+
+Probe: cite 4 payroll entries per 2025 hire against each payroll and HR person; 8 matched for Lucas.
+
+### Finding them: rare correspondence
+
+`evidence.extract_messages` + `rare_messages` list messages whose wording (ids masked) appears at most 3 times. Generic workflow mail repeats; guilty phrasing does not.
+
 ## Confirmed look-alikes (do not accuse)
 
 | Signal | Why it is innocent | Evidence that clears it |

@@ -124,3 +124,39 @@ def find_links(facts, staff_names):
 
 def _key(text):
     return " ".join(text.lower().split())
+
+
+@dataclass(frozen=True)
+class Message:
+    document_id: str
+    sender: str
+    sent: str
+    to: str
+    subject: str
+    body: str
+
+
+SENDER = re.compile(r"^.+ \(p-\d+\)$")
+SENT = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$")
+IDENTIFIER = re.compile(r"\b[A-Z]{0,3}-?\d[\w/.-]*\b")
+
+
+def extract_messages(docs_dir):
+    messages = {}
+    for doc in load_all(docs_dir):
+        if doc.doc_type != "entry_correspondence":
+            continue
+        c = doc.cells
+        for i in range(len(c) - 4):
+            if SENDER.match(c[i]) and SENT.match(c[i + 1]) and c[i + 2].startswith("To:"):
+                messages[c[i], c[i + 1]] = Message(doc.document_id, c[i], c[i + 1], c[i + 2][4:].strip(), c[i + 3], c[i + 4])
+    return sorted(messages.values(), key=lambda m: m.sent)
+
+
+def rare_messages(messages, max_count=3):
+    # Generic workflow messages repeat with only ids changed; guilty phrasing is rare.
+    template = lambda m: IDENTIFIER.sub("#", m.body)
+    counts = defaultdict(int)
+    for m in messages:
+        counts[template(m)] += 1
+    return [m for m in messages if counts[template(m)] <= max_count]
