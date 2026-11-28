@@ -43,7 +43,8 @@ p { margin: 0; }
 /* Shell */
 .shell { display: grid; grid-template-columns: 220px 1fr; height: 100%; }
 .sidebar { border-right: 1px solid var(--border); padding: 18px 12px; display: flex; flex-direction: column; gap: 24px; background: var(--bg); }
-.product { padding: 0 8px; }
+.product { display: block; padding: 6px 8px; margin: -6px 0; border-radius: var(--radius); color: var(--text); text-decoration: none; }
+.product:hover { background: var(--surface); text-decoration: none; }
 .product strong { display: block; font-size: 15px; }
 .product span { color: var(--text-3); font-size: 12.5px; }
 .nav { display: grid; gap: 2px; }

@@ -1,6 +1,6 @@
 import { FolderSearch, LayoutDashboard, PlayCircle, Users } from "lucide-react";
 import { createContext, useContext, useEffect } from "react";
-import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { Overview, sentence } from "./api";
 import { useOverviewData } from "./hooks";
 import { Cases } from "./pages/Cases";
@@ -24,10 +24,10 @@ export function App() {
     <OverviewContext.Provider value={{ overview, reload }}>
       <div className="shell">
         <aside className="sidebar">
-          <div className="product">
+          <Link to="/" className="product" aria-label="Audit Clue overview">
             <strong>Audit Clue</strong>
             <span>{overview ? `${sentence(overview.dataset)} engagement` : "Connecting"}</span>
-          </div>
+          </Link>
           <nav className="nav" aria-label="Main">
             <NavLink to="/" end><LayoutDashboard size={17} /> Overview</NavLink>
             <NavLink to="/cases"><FolderSearch size={17} /> Cases <span className="count">{overview?.cases ?? ""}</span></NavLink>
