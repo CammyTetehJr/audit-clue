@@ -96,6 +96,13 @@ Probe: cite all of a claimant's claims; 24 of 79 matched.
 | Late lease renewal at new rent | board minute and renewal agreement | lease LS-04R, rent schedule matches wires |
 | Owner surname matches an employee | names come from a small pool | none needed, ignore |
 
+## Reference facts
+
+- PO unit prices equal the item master standard cost exactly (`records.zip/item_master/list.csv`). Any PO line above standard is a price-drift tell.
+- Sales entries return: sales order (billing release overridden by), customer invoice, dispatch log, receipt advice (payer account), customer master, customer registry, customer contract file (advance billing terms and dates), rep bonus plan and incentive statement (credited after period, clawback).
+- Stock count adjustments return: journal voucher, count sheet (counted by, book vs counted per item), stock movement listing.
+- Practice probe results so far say stock count adjustments, capitalised equipment, buyers' supplier invoices and billed-ahead sales are not where the remaining culprits are.
+
 ## Signals still open (no culprit found yet)
 
 - Interest declared **after** the supplier was already paid (Jundale, Ternport, Dellport): probe said innocent for the declarer.
