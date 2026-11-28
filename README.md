@@ -6,6 +6,11 @@ Fraud investigation tool for the Cortea **Audit Clue** hackathon track
 Goal: find the people behind the fraud, prove it with documents, and spend as few
 metered PBC units as possible. Wrong accusations cost points.
 
+## Contributing
+
+Never push to `main`. Branch, push, open a PR, get the other person to merge.
+Keep code small and readable, one-line comments only where needed.
+
 ## Setup
 
 ```bash
@@ -42,10 +47,14 @@ Switch to the main case on Sunday with `--dataset final` or `AUDIT_CLUE_DATASET=
 
 ```
 auditclue/
-  api.py          API client: PBC cache, spend log, document download, accuse
-  data.py         ledger + records zip -> DuckDB (tables: ledger, entries, staff, suppliers, ...)
-  detectors/      lead detectors over free data, each returns Lead(detector, why, entries, people, score)
-  __main__.py     CLI
+  api.py              API client: PBC cache, spend log, document download, accuse
+  data.py             ledger + records zip -> DuckDB (ledger, entries, invoices, payments, staff, ...)
+  detectors/
+    base.py           Lead dataclass and query helper
+    approvals.py      over_authority, self_approval, split_purchases
+    suppliers.py      duplicate_payment, unknown_supplier, fast_payment, disclosed_interest
+    staff.py          ghost_payroll, duplicate_expense
+  __main__.py         CLI
 ```
 
 ## Approach
@@ -59,7 +68,7 @@ auditclue/
 ## Detectors so far
 
 `over_authority`, `self_approval`, `duplicate_payment`, `split_purchases`, `unknown_supplier`,
-`fast_payment`, `disclosed_interest_activity`, `ghost_payroll`, `duplicate_expense`.
+`fast_payment`, `disclosed_interest`, `ghost_payroll`, `duplicate_expense`.
 These are first drafts and need tuning against Practice. Patterns still to add: price drift,
 year-end sales cut-off, stock write-offs, count vs movements, capitalised costs, customer funded
 by the company, payroll bank details shared with an employee.

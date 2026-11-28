@@ -1,16 +1,3 @@
-"""CLI: python -m auditclue <command> [--dataset practice|final]
-
-  fetch            download free ledger + records (0 units)
-  load             build data/<dataset>/audit.duckdb
-  leads            run all detectors, print ranked leads, write leads.json (0 units)
-  suspects         aggregate leads per person
-  pbc ID [ID...]   request documents (METERED: 1 unit per ID), downloads them
-  usage            show metered usage
-  accusations      list standing accusations
-"""
-
-from __future__ import annotations
-
 import argparse
 import json
 from collections import defaultdict
@@ -23,75 +10,94 @@ from . import config, data
 from .api import Client
 from .detectors import run_all
 
-console = Console()
+console = Console(width=200)
 
 
-def cmd_leads(ds):
-    con = data.connect(ds)
-    leads = sorted(run_all(con), key=lambda l: (-l.score, -l.amount))
-    (config.data_dir(ds) / "leads.json").write_text(json.dumps([asdict(l) for l in leads], indent=2, default=str))
-    t = Table(title=f"{len(leads)} leads ({ds})")
-    for c in ("score", "detector", "amount", "entries", "people", "why"):
-        t.add_column(c)
-    for l in leads[:80]:
-        t.add_row(f"{l.score:.1f}", l.detector, f"{l.amount:,.0f}", str(len(l.entries)),
-                  ",".join(l.people[:3]), l.why[:110])
-    console.print(t)
-    return leads
+def fetch(args):
+    client = Client(args.dataset)
+    for file_id in ("ledger", "records"):
+        console.print(f"downloaded {client.download(file_id)}")
 
 
-def cmd_suspects(ds):
-    con = data.connect(ds)
-    leads = run_all(con)
-    by = defaultdict(list)
-    for l in leads:
-        for p in l.people:
-            by[p].append(l)
-    names = dict(con.execute("SELECT person_id, name || ' · ' || title FROM staff").fetchall())
-    names.update(con.execute("SELECT employee_no, name || ' · ' || title FROM staff").fetchall())
-    ranked = sorted(by.items(), key=lambda kv: -(sum(l.score for l in kv[1]) + len({l.detector for l in kv[1]})))
-    t = Table(title="Suspects (people named by leads)")
-    for c in ("person", "who", "leads", "detectors", "amount"):
-        t.add_column(c)
-    for pid, ls in ranked[:40]:
-        t.add_row(pid, names.get(pid, "?"), str(len(ls)), ",".join(sorted({l.detector for l in ls})),
-                  f"{sum(l.amount for l in ls):,.0f}")
-    console.print(t)
+def load(args):
+    console.print(f"built {data.load(args.dataset)}")
+
+
+def leads(args):
+    found = sorted(run_all(data.connect(args.dataset)), key=lambda l: (-l.score, -l.amount))
+    out = config.data_dir(args.dataset) / "leads.json"
+    out.write_text(json.dumps([asdict(l) for l in found], indent=2, default=str))
+
+    table = Table(title=f"{len(found)} leads, saved to {out.name}")
+    for column in ("score", "detector", "amount", "entries", "people", "why"):
+        table.add_column(column)
+    for l in found[: args.limit]:
+        table.add_row(f"{l.score:.1f}", l.detector, f"{l.amount:,.0f}", str(len(l.entries)), ",".join(l.people[:3]), l.why)
+    console.print(table)
+
+
+def suspects(args):
+    con = data.connect(args.dataset)
+    by_person = defaultdict(list)
+    for lead in run_all(con):
+        for person in lead.people:
+            by_person[person].append(lead)
+
+    names = {}
+    for person_id, employee_no, label in con.execute("SELECT person_id, employee_no, name || ', ' || title FROM staff").fetchall():
+        names[person_id] = names[employee_no] = label
+
+    def weight(item):
+        found = item[1]
+        return sum(l.score for l in found) + len({l.detector for l in found})
+
+    table = Table(title="Suspects")
+    for column in ("person", "who", "leads", "detectors", "amount"):
+        table.add_column(column)
+    for person, found in sorted(by_person.items(), key=weight, reverse=True)[: args.limit]:
+        table.add_row(person, names.get(person, "?"), str(len(found)),
+                      ", ".join(sorted({l.detector for l in found})), f"{sum(l.amount for l in found):,.0f}")
+    console.print(table)
+
+
+def pbc(args):
+    client = Client(args.dataset)
+    resp = client.pbc(args.ids, reason=args.reason)
+    for doc in resp.get("documents", []):
+        console.print(f"  {doc['document_id']}  {doc['filename']}  -> {client.fetch_document(doc)}")
+    for missing in resp.get("unavailable", []):
+        console.print(f"  [yellow]unavailable[/] {missing}")
+    console.print(f"usage: {resp.get('usage')}")
+
+
+def usage(args):
+    console.print(Client(args.dataset).usage())
+
+
+def accusations(args):
+    console.print(Client(args.dataset).accusations())
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="auditclue")
-    ap.add_argument("command")
-    ap.add_argument("args", nargs="*")
-    ap.add_argument("--dataset", default=config.DATASET)
-    ap.add_argument("--reason", default="")
-    a = ap.parse_args()
-    ds = a.dataset
+    parser = argparse.ArgumentParser(prog="auditclue")
+    parser.add_argument("--dataset", default=config.DATASET, choices=["practice", "final"])
+    commands = parser.add_subparsers(dest="command", required=True)
 
-    if a.command == "fetch":
-        c = Client(ds)
-        for f in ("ledger", "records"):
-            console.print(f"downloaded {c.download(f)}")
-    elif a.command == "load":
-        console.print(f"built {data.load(ds)}")
-    elif a.command == "leads":
-        cmd_leads(ds)
-    elif a.command == "suspects":
-        cmd_suspects(ds)
-    elif a.command == "pbc":
-        c = Client(ds)
-        resp = c.pbc(a.args, reason=a.reason)
-        for d in resp.get("documents", []):
-            console.print(f"  {d['document_id']}  {d['filename']}  -> {c.fetch_document(d)}")
-        for u in resp.get("unavailable", []):
-            console.print(f"  [yellow]unavailable[/] {u}")
-        console.print(f"usage: {resp.get('usage')}")
-    elif a.command == "usage":
-        console.print(Client(ds).usage())
-    elif a.command == "accusations":
-        console.print(Client(ds).accusations())
-    else:
-        console.print(__doc__)
+    commands.add_parser("fetch", help="download free ledger and records").set_defaults(run=fetch)
+    commands.add_parser("load", help="build the DuckDB database").set_defaults(run=load)
+    for name, fn in (("leads", leads), ("suspects", suspects)):
+        sub = commands.add_parser(name, help=f"show {name} from free data")
+        sub.add_argument("--limit", type=int, default=50)
+        sub.set_defaults(run=fn)
+    sub = commands.add_parser("pbc", help="request documents, METERED: 1 unit per ID")
+    sub.add_argument("ids", nargs="+")
+    sub.add_argument("--reason", default="")
+    sub.set_defaults(run=pbc)
+    commands.add_parser("usage", help="metered usage so far").set_defaults(run=usage)
+    commands.add_parser("accusations", help="standing accusations").set_defaults(run=accusations)
+
+    args = parser.parse_args()
+    args.run(args)
 
 
 if __name__ == "__main__":
