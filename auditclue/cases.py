@@ -126,7 +126,7 @@ def _inflated_expenses(leads, by_check, entry_of, case, cases):
 
 
 def _self_approved_payments(leads, by_check, docs, case, cleared):
-    no_address = {f.subject for f in by_check["payee_without_address"]}
+    no_address = {f.subject: f.document_id for f in by_check["payee_without_address"]}
     beneficiary = {_ref(d.ref): (d.value("Beneficiary account"), d.document_id) for d in docs if d.doc_type == "wire_instruction"}
     for lead in (l for l in leads if l.scheme == "self_approval_outside_delegation"):
         hits = [(e, *beneficiary[_ref(e)]) for e in lead.entries if _ref(e) in beneficiary]
@@ -136,7 +136,7 @@ def _self_approved_payments(leads, by_check, docs, case, cleared):
             continue
         c = case(f"({lead.people[0]})", "self_approved_payments")
         c.entries += lead.entries
-        c.document_ids += [doc for _, _, doc in hits]
+        c.document_ids += [doc for _, _, doc in hits] + [no_address[account] for _, account, _ in hits]
         c.reasons.append(f"They prepared and approved {len(lead.entries)} payments themselves on dates no delegation covers "
                          f"(records zip delegations/all.csv, policy/POL-DOA.html); the payee has no address on file ({hits[0][2]}).")
 
@@ -147,3 +147,7 @@ def _fake_deliveries(by_check, entry_of, case):
         c.entries.append(entry_of(flag.ref))
         c.document_ids.append(flag.document_id)
         c.reasons.append(f"{flag.subject}: {flag.detail} (goods receipt {flag.document_id}).")
+        for msg in by_check["rare_message"]:
+            if msg.person == flag.person and flag.subject in msg.detail:
+                c.document_ids.append(msg.document_id)
+                c.reasons.append(f"They wrote: \"{msg.detail.split(': ', 1)[-1]}\" ({msg.document_id}).")
