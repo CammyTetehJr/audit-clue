@@ -28,7 +28,11 @@ class Document:
         # Value printed right after a label, e.g. "Home address" -> "8391 Foundry Avenue; Marlow Heights".
         labels = [c.lower() for c in self.cells]
         target = label.lower()
-        return self.cells[labels.index(target) + 1] if target in labels[:-1] else None
+        if target in labels[:-1]:
+            return self.cells[labels.index(target) + 1]
+        # PDFs often print label and value on one line.
+        inline = next((c for c in self.cells if c.lower().startswith(target + " ")), None)
+        return inline[len(label):].strip() if inline else None
 
     def table(self, *headers):
         # Rows below the first header row that contains every given header, as dicts.
@@ -104,6 +108,12 @@ def load(path):
 
 def load_all(docs_dir):
     return [d for d in (load(p) for p in sorted(Path(docs_dir).iterdir())) if d]
+
+
+def html_to_cells(html):
+    parser = _Extractor()
+    parser.feed(html)
+    return parser.cells
 
 
 def html_to_text(html):

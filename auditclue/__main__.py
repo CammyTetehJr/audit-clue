@@ -1,18 +1,34 @@
 import argparse
 import json
-from collections import defaultdict
 from dataclasses import asdict
 
 from rich.console import Console
 from rich.table import Table
 
-from . import config, data
+from . import cases, checks, config, data
 from .api import Client
 from .detectors import run_all
-from .evidence import extract_facts, find_links
 from .planner import plan
 
 console = Console(width=200)
+
+
+def _table(title, columns, rows):
+    table = Table(title=title)
+    for column in columns:
+        table.add_column(column)
+    for row in rows:
+        table.add_row(*[str(v) for v in row])
+    console.print(table)
+
+
+def _standard_cost(con):
+    return {item: float(cost) for item, cost in con.execute("SELECT item, standard_cost FROM rec_item_master_list").fetchall()}
+
+
+def _plan(args):
+    con = data.connect(args.dataset)
+    return plan(run_all(con), Client(args.dataset).cached_ids(), args.budget)
 
 
 def fetch(args):
@@ -25,81 +41,56 @@ def load(args):
     console.print(f"built {data.load(args.dataset)}")
 
 
-def leads(args):
-    found = sorted(run_all(data.connect(args.dataset)), key=lambda l: (-l.score, -l.amount))
-    out = config.data_dir(args.dataset) / "leads.json"
-    out.write_text(json.dumps([asdict(l) for l in found], indent=2, default=str))
-
-    table = Table(title=f"{len(found)} leads, saved to {out.name}")
-    for column in ("score", "detector", "amount", "entries", "people", "why"):
-        table.add_column(column)
-    for l in found[: args.limit]:
-        table.add_row(f"{l.score:.1f}", l.detector, f"{l.amount:,.0f}", str(len(l.entries)), ",".join(l.people[:3]), l.why)
-    console.print(table)
-
-
-def suspects(args):
-    con = data.connect(args.dataset)
-    by_person = defaultdict(list)
-    for lead in run_all(con):
-        for person in lead.people:
-            by_person[person].append(lead)
-
-    names = {}
-    for person_id, employee_no, label in con.execute("SELECT person_id, employee_no, name || ', ' || title FROM staff").fetchall():
-        names[person_id] = names[employee_no] = label
-
-    def weight(item):
-        found = item[1]
-        return sum(l.score for l in found) + len({l.detector for l in found})
-
-    table = Table(title="Suspects")
-    for column in ("person", "who", "leads", "detectors", "amount"):
-        table.add_column(column)
-    for person, found in sorted(by_person.items(), key=weight, reverse=True)[: args.limit]:
-        table.add_row(person, names.get(person, "?"), str(len(found)),
-                      ", ".join(sorted({l.detector for l in found})), f"{sum(l.amount for l in found):,.0f}")
-    console.print(table)
-
-
-def evidence(args):
-    docs_dir = config.data_dir(args.dataset) / "docs"
-    staff = [name for (name,) in data.connect(args.dataset).execute("SELECT name FROM staff").fetchall()]
-    facts = extract_facts(docs_dir)
-    links = find_links(facts, staff)
-    out = config.data_dir(args.dataset) / "evidence.json"
-    out.write_text(json.dumps({"facts": [asdict(f) for f in facts], "links": [asdict(l) for l in links]}, indent=2))
-
-    table = Table(title=f"{len(links)} supplier to employee links from {len(facts)} facts, saved to {out.name}")
-    for column in ("employee", "supplier", "how", "documents"):
-        table.add_column(column)
-    for l in links:
-        table.add_row(l.employee, l.supplier, l.how, "\n".join(l.document_ids))
-    console.print(table)
-
-
-def _plan(args):
-    con = data.connect(args.dataset)
-    return plan(con, run_all(con), extract_facts(config.data_dir(args.dataset) / "docs"), args.top)
+def detect(args):
+    leads = run_all(data.connect(args.dataset))
+    _table(f"{len(leads)} leads (free)", ("score", "scheme", "entries", "request", "why"),
+           [(f"{l.score:.1f}", l.scheme, len(l.entries), ",".join(l.request), l.why) for l in leads])
 
 
 def show_plan(args):
-    table = Table(title=f"Next {args.top} requests (1 unit each)")
-    for column in ("supplier", "entry", "score", "reasons"):
-        table.add_column(column)
-    for r in _plan(args):
-        table.add_row(r.supplier, r.entry, f"{r.score:.1f}", ", ".join(r.reasons))
-    console.print(table)
+    _table(f"Plan within {args.budget} units", ("entry", "scheme", "score", "why"),
+           [(r.entry, r.scheme, f"{r.score:.1f}", r.why) for r in _plan(args)])
 
 
 def investigate(args):
     client = Client(args.dataset)
     for r in _plan(args):
-        resp = client.pbc([r.entry], reason=f"plan: {r.supplier} ({', '.join(r.reasons)})")
+        resp = client.pbc([r.entry], reason=f"{r.scheme}: {r.why}")
         for doc in resp.get("documents", []):
             client.fetch_document(doc)
-        console.print(f"{r.entry}  {r.supplier}: {len(resp.get('documents', []))} documents")
-    evidence(args)
+        console.print(f"{r.entry} {r.scheme}: {len(resp.get('documents', []))} documents, units={resp['usage']['metered_units']}")
+
+
+def _cases(args):
+    con = data.connect(args.dataset)
+    docs_dir = config.data_dir(args.dataset) / "docs"
+    return cases.build(con, run_all(con), checks.run_all(docs_dir, _standard_cost(con)), docs_dir)
+
+
+def show_cases(args):
+    found, cleared = _cases(args)
+    out = config.data_dir(args.dataset) / "cases.json"
+    out.write_text(json.dumps({"cases": [asdict(c) for c in found], "cleared": [asdict(c) for c in cleared]}, indent=2))
+    _table(f"{len(found)} cases, saved to {out.name}", ("person", "scheme", "entries", "documents", "reasoning"),
+           [(f"{c.name} ({c.person_id})", c.scheme, len(c.entries), len(c.document_ids), c.reasoning()[:160]) for c in found])
+    _table(f"{len(cleared)} cleared", ("subject", "reason"), [(c.subject, c.reason) for c in cleared])
+
+
+def accuse(args):
+    con = data.connect(args.dataset)
+    client = Client(args.dataset)
+    accused = {a["name"] for a in client.accusations()["accusations"]}
+    found, _ = _cases(args)
+    for c in found:
+        employee_no = con.execute("SELECT employee_no FROM staff WHERE person_id = ?", [c.person_id]).fetchone()[0]
+        if c.name in accused:
+            console.print(f"skip {c.name}: already accused")
+            continue
+        if not args.submit:
+            console.print(f"[dry run] {c.name} ({employee_no}) {c.scheme}: {len(c.entries)} entries, {len(c.document_ids)} documents")
+            continue
+        resp = client.accuse(c.name, employee_no, c.entries, c.document_ids, c.reasoning())
+        console.print(f"{c.name}: {resp}")
 
 
 def pbc(args):
@@ -107,8 +98,6 @@ def pbc(args):
     resp = client.pbc(args.ids, reason=args.reason)
     for doc in resp.get("documents", []):
         console.print(f"  {doc['document_id']}  {doc['filename']}  -> {client.fetch_document(doc)}")
-    for missing in resp.get("unavailable", []):
-        console.print(f"  [yellow]unavailable[/] {missing}")
     console.print(f"usage: {resp.get('usage')}")
 
 
@@ -127,16 +116,16 @@ def main():
 
     commands.add_parser("fetch", help="download free ledger and records").set_defaults(run=fetch)
     commands.add_parser("load", help="build the DuckDB database").set_defaults(run=load)
-    for name, fn in (("leads", leads), ("suspects", suspects)):
-        sub = commands.add_parser(name, help=f"show {name} from free data")
-        sub.add_argument("--limit", type=int, default=50)
-        sub.set_defaults(run=fn)
-    commands.add_parser("evidence", help="link suppliers to employees from held documents").set_defaults(run=evidence)
-    for name, fn, text in (("plan", show_plan, "rank the next requests (free)"),
-                           ("investigate", investigate, "run the plan, METERED: 1 unit per supplier")):
+    commands.add_parser("detect", help="ledger leads (free)").set_defaults(run=detect)
+    for name, fn, text in (("plan", show_plan, "entries to request next (free)"),
+                           ("investigate", investigate, "request the plan, METERED: 1 unit per entry")):
         sub = commands.add_parser(name, help=text)
-        sub.add_argument("--top", type=int, default=10)
+        sub.add_argument("--budget", type=int, default=20)
         sub.set_defaults(run=fn)
+    commands.add_parser("cases", help="build cases from held documents (free)").set_defaults(run=show_cases)
+    sub = commands.add_parser("accuse", help="accuse every case, dry run unless --submit")
+    sub.add_argument("--submit", action="store_true")
+    sub.set_defaults(run=accuse)
     sub = commands.add_parser("pbc", help="request documents, METERED: 1 unit per ID")
     sub.add_argument("ids", nargs="+")
     sub.add_argument("--reason", default="")

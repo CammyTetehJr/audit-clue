@@ -1,16 +1,12 @@
-"""Lead detectors over free data. A lead is a reason to look, not a verdict."""
+"""Ledger tells for the schemes learned on Practice. A lead says what to request, not who to accuse."""
 
-from .approvals import over_authority, self_approval, split_purchases
 from .base import Lead
-from .staff import duplicate_expense, ghost_payroll
-from .suppliers import disclosed_interest, duplicate_payment, fast_payment, unknown_supplier
+from .journals import self_approved_outside_delegation
+from .payables import rekeyed_invoice_paid_twice
+from .people import claims_under_second_approval, new_hire_overpaid
 
-DETECTORS = [
-    over_authority, self_approval, split_purchases,
-    duplicate_payment, unknown_supplier, fast_payment, disclosed_interest,
-    ghost_payroll, duplicate_expense,
-]
+DETECTORS = [self_approved_outside_delegation, rekeyed_invoice_paid_twice, new_hire_overpaid, claims_under_second_approval]
 
 
 def run_all(con) -> list[Lead]:
-    return [lead for detector in DETECTORS for lead in detector(con)]
+    return sorted((lead for detector in DETECTORS for lead in detector(con)), key=lambda l: -l.score)

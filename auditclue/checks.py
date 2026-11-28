@@ -1,22 +1,45 @@
 """Document checks: each returns flags for one tell learned on Practice (see docs/patterns.md)."""
 
 import re
+from collections import defaultdict
 from dataclasses import dataclass
 
 from .documents import load_all
 from .evidence import extract_messages, rare_messages
 
 NONE = ("None recorded", "-", "", None)
-PERSON = re.compile(r"^(.+?) \((p-\d+)\)$")
+PARTY_ID = re.compile(r"\(((?:p|supplier|customer)-\d+)\)")
+MONEY = re.compile(r"USD\s*([\d,]+\.\d{2})")
 
 
 @dataclass(frozen=True)
 class Flag:
     check: str
-    person: str
-    subject: str
+    person: str  # "Name (p-00000)" when the document names who did it
+    subject: str  # the record the flag is about: supplier-, p- or an account
     detail: str
     document_id: str
+    ref: str  # the document's reference, usually the entry number digits
+
+
+def party_id(text):
+    match = PARTY_ID.search(text or "")
+    return match.group(1) if match else None
+
+
+def money(text):
+    match = MONEY.search(text or "")
+    return float(match.group(1).replace(",", "")) if match else None
+
+
+def _holders(docs):
+    holders = {}
+    for d in docs:
+        if d.doc_type == "account_holder":
+            holders[d.ref] = d.value("Account holder")
+        elif d.doc_type == "payee_setup":
+            holders.setdefault(d.ref, d.value("Payee name as keyed"))
+    return holders
 
 
 def price_above_standard(docs, standard_cost):
@@ -29,7 +52,7 @@ def price_above_standard(docs, standard_cost):
             price = float(line["Unit price"].replace(",", ""))
             if std and price > std * 1.001:
                 flags.append(Flag("price_above_standard", d.value("Requested by"), d.value("Supplier"),
-                                  f"{d.value('Order date')} {line['Item']} at {price} vs standard {std}", d.document_id))
+                                  f"{d.value('Order date')} {line['Item']} at {price} vs standard {std}", d.document_id, d.ref))
     return flags
 
 
@@ -41,49 +64,95 @@ def self_accepted_goods(docs):
         if d.doc_type != "goods_receipt" or d.value("Category") != "goods":
             continue
         po, accepted_by = d.value("Purchase order"), d.value("Accepted by")
-        logged = d.table("Stores log entry", "Logged by")
-        if not logged and accepted_by == requester.get(po):
-            flags.append(Flag("self_accepted_goods", accepted_by, d.value("Supplier"), f"{po} accepted by requester, no stores log", d.document_id))
+        if not d.table("Stores log entry", "Logged by") and accepted_by == requester.get(po):
+            flags.append(Flag("self_accepted_goods", accepted_by, d.value("Supplier"),
+                              f"{po} accepted by the requester, no stores log", d.document_id, d.ref))
     return flags
 
 
-def supplier_bank_changes(docs):
+def supplier_paid_to_other_holder(docs):
+    holders = _holders(docs)
     flags = []
     for d in docs:
-        if d.doc_type != "entry_change_history":
+        if d.doc_type != "payment_instruction":
             continue
-        for row in d.table("Changed at", "Changed by"):
-            if row.get("Field") in ("bank_notice", "payroll_bank_ref", "remittance_account"):
-                flags.append(Flag("bank_detail_change", row["Changed by"], row["Record"],
-                                  f"{row['Changed at']} {row['Field']} {row['Old value']} -> {row['New value']}", d.document_id))
+        supplier, account = d.value("Supplier") or "", d.value("Beneficiary account")
+        name = PARTY_ID.sub("", supplier).strip()
+        holder = holders.get(account)
+        if holder and holder != name:
+            flags.append(Flag("paid_to_other_holder", "", party_id(supplier), f"{name} paid into {account} held by {holder}",
+                              d.document_id, d.ref))
     return flags
+
+
+def salary_paid_to_other_holder(docs):
+    holders = _holders(docs)
+    flags = []
+    for d in docs:
+        if d.doc_type != "payslip":
+            continue
+        employee, account = d.value("Employee"), d.value("Paid to account")
+        holder = holders.get(account)
+        if holder and holder != employee:
+            flags.append(Flag("salary_to_other_holder", "", d.value("Person ID"), f"{employee} paid into {account} held by {holder}",
+                              d.document_id, d.ref))
+    return flags
+
+
+def claim_exceeds_receipts(docs):
+    receipts = defaultdict(list)
+    for d in docs:
+        if d.doc_type == "expense_receipt":
+            receipts[d.ref.split(".")[0]].append(d)
+    flags = []
+    for d in docs:
+        if d.doc_type != "claim_form" or not receipts.get(d.ref):
+            continue
+        totals = [money(r.text) for r in receipts[d.ref]]
+        claimed = money(d.value("Total claimed")) or money(d.text.split("Total claimed")[-1])
+        if None in totals or claimed is None:
+            continue  # image receipts are not read yet
+        if claimed > sum(totals) + 0.01:
+            claimant = f"{d.value('Claimant')} ({d.value('Person ID')})"
+            flags.append(Flag("claim_exceeds_receipts", claimant, d.value("Person ID"),
+                              f"{d.value('Claim')} claimed {claimed:,.2f} against receipts of {sum(totals):,.2f}", d.document_id, d.ref))
+    return flags
+
+
+def bank_detail_changes(docs):
+    return [Flag("bank_detail_change", row["Changed by"], row["Record"],
+                 f"{row['Changed at']} {row['Field']} {row['Old value']} -> {row['New value']}", d.document_id, d.ref)
+            for d in docs if d.doc_type == "entry_change_history"
+            for row in d.table("Changed at", "Changed by")
+            if row.get("Field") in ("bank_notice", "payroll_bank_ref", "remittance_account")]
 
 
 def manual_overrides(docs):
     labels = ("Duplicate check overridden by", "Billing release overridden by", "Beneficiary account keyed manually by",
               "Account entered on that payment by")
-    return [Flag("override", d.value(label), d.ref, label, d.document_id)
+    return [Flag("override", d.value(label), d.ref, label, d.document_id, d.ref)
             for d in docs for label in labels if d.value(label) not in NONE]
 
 
 def payee_without_address(docs):
-    return [Flag("payee_without_address", "", d.value("Payee name as keyed"), d.ref, d.document_id)
+    return [Flag("payee_without_address", "", d.ref, d.value("Payee name as keyed") or "", d.document_id, d.ref)
             for d in docs if d.doc_type == "payee_setup" and d.value("Address as keyed") in NONE]
 
 
 def created_records(docs):
     # Employee or supplier records and who created them, e.g. a ghost created by HR.
-    return [Flag("record_created", row["Changed by"], row["Record"], row["Changed at"], d.document_id)
+    return [Flag("record_created", row["Changed by"], row["Record"], row["Changed at"], d.document_id, d.ref)
             for d in docs if d.doc_type == "entry_change_history"
             for row in d.table("Changed at", "Changed by") if row.get("New value") == "created"]
 
 
 def unusual_messages(docs_dir):
-    return [Flag("rare_message", m.sender, m.to, f"{m.sent} {m.subject}: {m.body}", m.document_id)
+    return [Flag("rare_message", m.sender, m.to, f"{m.sent} {m.subject}: {m.body}", m.document_id, "")
             for m in rare_messages(extract_messages(docs_dir))]
 
 
 def run_all(docs_dir, standard_cost):
     docs = load_all(docs_dir)
-    return (price_above_standard(docs, standard_cost) + self_accepted_goods(docs) + supplier_bank_changes(docs)
+    return (price_above_standard(docs, standard_cost) + self_accepted_goods(docs) + supplier_paid_to_other_holder(docs)
+            + salary_paid_to_other_holder(docs) + claim_exceeds_receipts(docs) + bank_detail_changes(docs)
             + manual_overrides(docs) + payee_without_address(docs) + created_records(docs) + unusual_messages(docs_dir))

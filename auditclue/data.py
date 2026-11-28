@@ -7,6 +7,7 @@ import zipfile
 import duckdb
 
 from . import config
+from .documents import html_to_cells
 
 LEDGER_COLUMNS = {
     "Entry number": "entry", "Line": "line", "Line ID": "line_id", "Parent line ID": "parent_line_id",
@@ -61,6 +62,20 @@ def _load_records(con, path):
             header, rows = parse_record_csv(z.read(name).decode("utf-8", "replace"))
             if header:
                 _create_table(con, "rec_" + _snake(name.removesuffix(".csv")), header, rows)
+        _create_table(con, "policies", ["policy", "field", "value"], _policy_rows(z))
+
+
+def _policy_rows(z):
+    # Policy pages print label/value pairs after the "Policy" label.
+    rows = []
+    for name in z.namelist():
+        if name.startswith("policy/") and name.endswith(".html"):
+            cells = html_to_cells(z.read(name).decode("utf-8", "replace"))
+            start = cells.index("Policy") if "Policy" in cells else len(cells)
+            policy = cells[start + 1] if start + 1 < len(cells) else name
+            pairs = cells[start + 2:]
+            rows += [[policy, label, value] for label, value in zip(pairs[::2], pairs[1::2])]
+    return rows
 
 
 def parse_record_csv(text):
@@ -82,7 +97,25 @@ def _create_views(con):
     con.execute("CREATE VIEW staff AS SELECT * FROM rec_company_staff_directory")
     con.execute("CREATE VIEW suppliers AS SELECT * FROM rec_company_supplier_list")
     con.execute("CREATE VIEW customers AS SELECT * FROM rec_company_customer_list")
-    con.execute("CREATE VIEW delegations AS SELECT * FROM rec_delegations_all")
+    con.execute("""
+        CREATE VIEW delegations AS
+        SELECT regexp_extract("from", '\\((p-\\d+)\\)', 1) AS from_id, regexp_extract("to", '\\((p-\\d+)\\)', 1) AS to_id,
+               TRY_CAST(valid_from AS DATE) AS valid_from, TRY_CAST(valid_to AS DATE) AS valid_to, scope
+        FROM rec_delegations_all
+    """)
+    con.execute("""
+        CREATE VIEW payroll AS
+        SELECT entry, date, amount, regexp_extract(memo, 'employee (\\d+)', 1) AS employee_no,
+               regexp_extract(memo, 'Payroll (\\d{4}-\\d{2})', 1) AS period,
+               CASE WHEN memo LIKE '%final pay%' THEN 'final' WHEN memo LIKE '%severance%' THEN 'severance' ELSE 'regular' END AS kind
+        FROM entries WHERE source = 'Payroll' AND memo LIKE 'Payroll %'
+    """)
+    con.execute("""
+        CREATE VIEW claims AS
+        SELECT entry, date, amount, preparer_id AS claimant_id, preparer AS claimant, approver_id,
+               regexp_extract(memo, 'employee (\\d+)', 1) AS employee_no
+        FROM entries WHERE source = 'Expense Claims' AND memo LIKE 'Expense claim %'
+    """)
     con.execute("""
         CREATE VIEW disclosures AS
         SELECT *, regexp_extract(employee, '\\((p-\\d+)\\)', 1) AS person_id FROM rec_disclosures_all
