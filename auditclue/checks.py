@@ -179,6 +179,32 @@ def created_records(docs):
             for row in d.table("Changed at", "Changed by") if row.get("New value") == "created"]
 
 
+COVERED_FIELDS = ("bank_notice", "payroll_bank_ref", "remittance_account", "dup_check", "approval", "record")  # other checks own these
+
+
+def record_changes(docs):
+    # A value amended after the fact, such as a counted quantity changed after the tally.
+    return [Flag("record_changed", row["Changed by"], row["Record"],
+                 f"{row['Changed at']} {row.get('Record type', '')} {row['Field']} {row['Old value']} -> {row['New value']}", d.document_id, d.ref)
+            for d in docs if d.doc_type == "entry_change_history"
+            for row in d.table("Changed at", "Changed by")
+            if row["Changed by"] not in NONE and row.get("Old value") not in NONE and row.get("Field") not in COVERED_FIELDS]
+
+
+def count_outside_tolerance(docs, tolerance=0.02):
+    # POL-STK: a line more than 2% off book needs a recount with both tallies kept.
+    flags = []
+    for d in docs:
+        if d.doc_type != "stock_count_sheet":
+            continue
+        for row in d.table("Item", "Book quantity", "Counted quantity"):
+            book, counted = money(row["Book quantity"]), money(row["Counted quantity"])
+            if book and counted is not None and abs(counted - book) / book > tolerance:
+                flags.append(Flag("count_outside_tolerance", d.value("Counted by"), d.ref,
+                                  f"{row['Item']} book {book:,.0f} counted {counted:,.0f}", d.document_id, d.value("Adjustment journal")))
+    return flags
+
+
 def unusual_messages(docs_dir):
     return [Flag("rare_message", m.sender, m.to, f"{m.sent} {m.subject}: {m.body}", m.document_id, "")
             for m in rare_messages(extract_messages(docs_dir))]
@@ -189,4 +215,4 @@ def run_all(docs_dir, standard_cost):
     return (price_above_standard(docs, standard_cost) + self_accepted_goods(docs) + supplier_paid_to_other_holder(docs)
             + salary_paid_to_other_holder(docs) + claim_exceeds_receipts(docs) + bank_detail_changes(docs)
             + manual_overrides(docs) + payee_without_address(docs) + approval_recorded_by_other(docs) + payee_at_employee_home(docs)
-            + created_records(docs) + unusual_messages(docs_dir))
+            + created_records(docs) + record_changes(docs) + count_outside_tolerance(docs) + unusual_messages(docs_dir))
