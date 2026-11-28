@@ -17,7 +17,7 @@ documents it holds (7 cases, Nora S. Keston has two) and clears 6 look-alikes, w
 | Cortea | the Audit Clue case, API and documents (main track) |
 | Gemini | case and run summaries that restate facts and cite their documents (`auditclue/narrate.py`) |
 | ClickHouse | the ledger warehouse; loads straight from the Audit Clue URL, detectors in SQL (`clickhouse/`) |
-| Aikido | security scan; flagged pypdf, upgraded to 7.2.0, plus transaction ID validation (PR #5) |
+| Aikido | security scans: pypdf upgrade and transaction ID validation (PR #5); FastAPI, react-router 7, Vite 6, puppeteer-core upgrades |
 
 ## Setup
 
@@ -57,7 +57,7 @@ For frontend development with hot reload, keep uvicorn running and use `cd web &
 - **People**: everyone a lead named, filtered by case, lead or cleared, with the reason each look-alike was cleared.
 
 Checks: `cd web && BASE_URL=http://localhost:8000 npm run smoke` clicks through every screen in Chrome
-(29 checks) and fails on any layout shift above 0.05 on load or refresh. It never submits an accusation.
+(31 checks) and fails on any layout shift above 0.05 on load or refresh. It never submits an accusation.
 
 ## Pipeline
 
