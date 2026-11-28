@@ -64,7 +64,7 @@ Checks: `cd web && BASE_URL=http://localhost:8000 npm run smoke` clicks through 
 ```bash
 .venv/bin/python -m auditclue detect                  # ledger leads, free
 .venv/bin/python -m auditclue plan --budget 20        # entries worth requesting, free
-.venv/bin/python -m auditclue investigate --budget 20 # request them, 1 unit each
+.venv/bin/python -m auditclue investigate --budget 20 # request them, 1 unit each, recorded as a run
 .venv/bin/python -m auditclue cases                   # build cases from held documents, free
 .venv/bin/python -m auditclue risk                    # people by independent ledger + document tells, free
 .venv/bin/python -m auditclue accuse                  # dry run; add --submit to send
@@ -73,7 +73,7 @@ Checks: `cd web && BASE_URL=http://localhost:8000 npm run smoke` clicks through 
 | stage | module | what it does |
 |---|---|---|
 | detect | `detectors/` | ledger tells per scheme; each lead names the one entry to request |
-| plan | `planner.py` | breadth first: the best lead of every scheme before the second of any; skip leads we already hold documents for |
+| plan | `planner.py` | every person's first lead before anyone's second, every scheme's best before its next; a quarter of the budget is kept for wave two: one payroll entry (the personnel file) for each person a document names who has no case yet |
 | check | `checks.py` | document tells: holder mismatch, self-accepted goods, claim above receipts, payee at an employee's home, approval recorded in another's name, record creator, rare messages |
 | cases | `cases.py` | a case needs a document naming the person; every other lead is cleared with a reason |
 | risk | `risk.py` | people ranked by how many independent tells name them; a review order, not a verdict (Practice: 4 culprits in the top 4 of 31) |
@@ -124,6 +124,20 @@ ClickPipes is not used: its sources are object storage, streams and databases, a
 4. `.venv/bin/python -m auditclue fetch && .venv/bin/python -m auditclue load`, then `clickhouse/load.sh final`.
 5. `detect`, `plan --budget N`, `investigate --budget N`, `cases`, `risk`; review each case in the workbench, and read the top of `risk` for people no scheme rule has caught yet.
 6. Accuse from the case file (review, then confirm). Final accusations count against the team if wrong; they can be withdrawn.
+
+## Rehearsal (Practice, empty document folder)
+
+The real pipeline from no documents, the PBC cache standing in for the API:
+
+| budget | units used | culprits caught | false cases |
+|---|---|---|---|
+| 8 | 6 | 2 of 6 | 0 |
+| 12 | 9 | 3 of 6 | 0 |
+| 16 | 13 | 4 of 6 | 0 |
+| 40 | 32 | 4 of 6 | 0 |
+
+Missed: Emil K. Merwood (the inflated claim is 1 of 19 near the limit; one request finds the wrong one) and
+Nora S. Keston (no ledger tell; found on Practice by sweeping suppliers). Budgets are set before the run.
 
 ## Rules the code enforces
 

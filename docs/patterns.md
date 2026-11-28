@@ -170,3 +170,12 @@ write-offs (no such memo), customers paid by the company, payroll employees miss
 
 The planner is breadth first: the best lead of every scheme before the second of any, so the first units show
 which schemes are real before going deeper.
+
+## Rehearsal lessons (Practice from an empty document folder)
+
+- One person can eat the budget: Kofi D. Mercombe (written delegation, a look-alike) had 18 wire leads and pushed
+  Cyrus C. Halworth past 38 units. The planner now takes every person's first lead before anyone's second.
+- One request is not always a case: Cyrus's wire showed the approval recorded in Kofi's name, but the payee-at-home rule
+  needs his personnel file. Wave two requests one payroll entry for each person a document names who has no case yet.
+- A daily travel allowance is "allowance per travel policy; no receipt required" (Robin P. Fenfield, EC-6999). The claim
+  check now leaves such lines out before comparing with receipts; this was a false case before the fix.
