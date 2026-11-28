@@ -9,7 +9,7 @@ from . import cases, checks, config, data, risk
 from .api import Client
 from .detectors import run_all
 from .planner import plan
-from .run import standard_cost
+from .run import run_pipeline, standard_cost
 
 console = Console(width=200)
 
@@ -59,12 +59,9 @@ def show_plan(args):
 
 
 def investigate(args):
-    client = Client(args.dataset)
-    for r in _plan(args):
-        resp = client.pbc([r.entry], reason=f"{r.scheme}: {r.why}")
-        for doc in resp.get("documents", []):
-            client.fetch_document(doc)
-        console.print(f"{r.entry} {r.scheme}: {len(resp.get('documents', []))} documents, units={resp['usage']['metered_units']}")
+    # Same pipeline as the workbench: wave one from the plan, wave two for people a document names; recorded as a run.
+    run_id = run_pipeline(args.dataset, args.budget)
+    console.print(f"run {run_id} recorded; units used: {Client(args.dataset).usage()['metered_units']}")
 
 
 def _cases(args):

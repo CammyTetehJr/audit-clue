@@ -1,8 +1,7 @@
 """Pick which entries to request: breadth first across schemes, one entry per lead, never one we already hold."""
 
-from collections import defaultdict
+from collections import Counter
 from dataclasses import dataclass
-from itertools import zip_longest
 
 
 @dataclass
@@ -14,12 +13,14 @@ class Request:
 
 
 def breadth_first(leads):
-    # Best lead of every scheme, then the second best, so one noisy detector cannot spend the whole budget.
-    by_scheme = defaultdict(list)
+    # Every person's first lead before anyone's second; within that, every scheme's best before its next best.
+    seen_person, seen_scheme, keyed = Counter(), Counter(), []
     for lead in sorted(leads, key=lambda l: -l.score):
-        by_scheme[lead.scheme].append(lead)
-    return [lead for rank in zip_longest(*by_scheme.values())
-            for lead in sorted(filter(None, rank), key=lambda l: -l.score)]
+        tier = seen_person[tuple(lead.people) or id(lead)]
+        keyed.append(((tier, seen_scheme[tier, lead.scheme], -lead.score, len(keyed)), lead))
+        seen_person[tuple(lead.people) or id(lead)] += 1
+        seen_scheme[tier, lead.scheme] += 1
+    return [lead for _, lead in sorted(keyed, key=lambda k: k[0])]
 
 
 def plan(leads, held_entries, budget):
@@ -34,3 +35,14 @@ def plan(leads, held_entries, budget):
                 seen.add(entry)
                 chosen.append(Request(entry, lead.scheme, lead.why, lead.score))
     return chosen[:budget]
+
+
+def follow_ups(con, people, held, budget):
+    # Wave two: one payroll entry per person brings their personnel file (home address, household, accounts).
+    chosen = []
+    for pid in people:
+        row = con.execute("""SELECT p.entry FROM payroll p JOIN staff s USING (employee_no)
+                             WHERE s.person_id = ? ORDER BY p.date DESC LIMIT 1""", [pid]).fetchone()
+        if row and row[0] not in held and len(chosen) < budget:
+            chosen.append(Request(row[0], "follow_up", f"personnel file for {pid}, whom a document already names", 0))
+    return chosen

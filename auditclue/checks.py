@@ -113,11 +113,18 @@ def claim_exceeds_receipts(docs):
         claimed = money(d.value("Total claimed")) or money(d.text.split("Total claimed")[-1])
         if None in totals or claimed is None:
             continue  # image receipts are not read yet
+        claimed -= _allowances(d)
         if claimed > sum(totals) + 0.01:
             claimant = f"{d.value('Claimant')} ({d.value('Person ID')})"
             flags.append(Flag("claim_exceeds_receipts", claimant, d.value("Person ID"),
                               f"{d.value('Claim')} claimed {claimed:,.2f} against receipts of {sum(totals):,.2f}", d.document_id, d.ref))
     return flags
+
+
+def _allowances(claim_form):
+    # Lines the travel policy pays without a receipt are not owed one.
+    return sum(float(row["Claimed"].replace(",", "")) for row in claim_form.table("Line", "Category")
+               if "no receipt required" in row.get("Note", "").lower())
 
 
 def bank_detail_changes(docs):
