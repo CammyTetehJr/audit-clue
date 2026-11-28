@@ -149,3 +149,24 @@ Practice feedback after a culprit is found just repeats `correct` without re-sco
 Leslie K. Dunman, Esme Y. Hartman, Aisha V. Blackwick, Kofi D. Mercombe, Vera D. Cromton, Quinn K. Pemworth,
 Lena T. Winley, Peter T. Greenmore, Laura E. Winwood, Dev K. Mercombe, Mateo H. Bradbrook,
 Priya L. Everridge, Sofia G. Garbrook. Treat them as cleared for the entries cited.
+
+## Final (Bnron): books made to look better
+
+The Final adds POL-CAP (capitalisation) and POL-STK (stock counts). The Docs page warns that in some schemes
+nobody takes money: the books are made to look better. Ledger tells (`detectors/reporting.py`):
+
+| Lead | Ledger tell | Policy | Look-alike |
+|---|---|---|---|
+| `stock_counted_up` | an approver whose stock count adjustments are all gains, or one gain far above every other count | POL-STK: above 2% needs a recount with both tallies; a count changed after the tally needs the reason on file | small corrections a week after the count |
+| `services_capitalised` | journals moving contractor, legal, freight or maintenance charges into property and equipment | POL-CAP: services are expensed; own labour only on an approved capital request | self-approval is normal here: the ledger team approves its own journals under the period-end delegation |
+| `sales_without_shipment` | sales keyed by someone outside finance, with no cost-of-goods shipment, clustered in December | POL-REV: revenue on shipment; bill and hold only under a signed agreement; a released hold is logged | service and installation revenue has no shipment |
+
+Document set for a stock count entry (seen on Practice): journal voucher, stock count sheet (counted by, book and
+counted quantity per item), stock movements, correspondence, change history. New checks: `record_changed`
+(a value amended after the fact, e.g. `release_hold awaiting shipment -> released`) and `count_outside_tolerance`.
+
+Checked and empty on the Final ledger: purchases split under approval limits (no spike just under 10k, 50k or 250k),
+write-offs (no such memo), customers paid by the company, payroll employees missing from staff or with no manager.
+
+The planner is breadth first: the best lead of every scheme before the second of any, so the first units show
+which schemes are real before going deeper.

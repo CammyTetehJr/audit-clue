@@ -91,6 +91,9 @@ export const schemeName: Record<string, string> = {
   paid_twice: "Invoice paid twice",
   payee_at_own_address: "Payee set up at their own address",
   wires_to_unlisted_payee: "Wires to a payee that is not a supplier",
+  stock_counted_up: "Stock counts that only find more",
+  services_capitalised: "Services carried as assets",
+  sales_without_shipment: "Sales booked without shipment",
 };
 
 export const checkName: Record<string, string> = {
@@ -103,6 +106,8 @@ export const checkName: Record<string, string> = {
   bank_detail_change: "Bank details changed",
   payee_at_employee_home: "Payee set up with an employee's home address",
   approval_recorded_by_other: "Approval recorded in another person's name",
+  record_changed: "Value amended after the fact",
+  count_outside_tolerance: "Count line outside the 2% tolerance",
 };
 
 export const sentence = (snake: string) => snake.charAt(0).toUpperCase() + snake.slice(1).replace(/_/g, " ");
