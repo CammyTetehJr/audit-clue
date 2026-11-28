@@ -53,6 +53,7 @@ def build(con, leads, flags, docs_dir):
     _inflated_expenses(leads, by_check, entry_of, case, cases)
     _self_approved_payments(leads, by_check, docs, case, cleared)
     _fake_deliveries(by_check, entry_of, case)
+    _payee_at_employee_home(con, by_check, docs, entry_of, case, cleared)
     for c in cases.values():
         c.entries = list(dict.fromkeys(e for e in c.entries if e))[:100]
         c.document_ids = list(dict.fromkeys(c.document_ids))[:20]
@@ -153,3 +154,32 @@ def _fake_deliveries(by_check, entry_of, case):
             if msg.person == flag.person and flag.subject in msg.detail:
                 c.document_ids.append(msg.document_id)
                 c.reasons.append(f"They wrote: \"{msg.detail.split(': ', 1)[-1]}\" ({msg.document_id}).")
+
+
+def _payee_at_employee_home(con, by_check, docs, entry_of, case, cleared):
+    households = {d.value("Person ID"): {c["Contact"] for c in d.table("Contact", "Relationship")}
+                  for d in docs if d.doc_type == "personnel_file"}
+    requested = {(d.value("Requested by"), d.value("Supplier")) for d in docs if d.doc_type == "purchase_order"}
+    recorded = {(f.person, entry_of(f.ref)): f for f in by_check["approval_recorded_by_other"]}
+    for flag in by_check["payee_at_employee_home"]:
+        pid, name = split_person(flag.person)
+        payee = flag.subject
+        if payee in households.get(pid, set()):
+            cleared.append(Clearance(pid, f"{flag.detail}: the payee is a household member"))
+            continue
+        payments = con.execute(
+            "SELECT entry, preparer_id, approver_id FROM entries WHERE memo LIKE ? ORDER BY date", [f"%{payee}%"]).fetchall()
+        handled = [e for e, prep, appr in payments if pid in (prep, appr) or (flag.person, e) in recorded]
+        if not payments or not (handled or (flag.person, payee) in requested):
+            reason = "it was never paid" if not payments else "they never requested, prepared or approved anything for it"
+            cleared.append(Clearance(pid, f"{flag.detail}, but {reason}"))
+            continue
+        c = case(flag.person, "payee_at_own_address")
+        c.entries += [e for e, _, _ in payments]
+        c.document_ids += [flag.document_id, flag.detail.rsplit("personnel file ", 1)[-1]]
+        c.reasons.append(f"{flag.detail.rsplit('; personnel file', 1)[0]} (payee setup {flag.document_id}).")
+        if handled:
+            c.reasons.append(f"They prepared or approved {len(handled)} of the {len(payments)} payments to {payee}.")
+        for f in (recorded[k] for k in recorded if k[0] == flag.person):
+            c.document_ids.append(f.document_id)
+            c.reasons.append(f"They recorded the approval of {entry_of(f.ref)} {f.detail} (journal voucher {f.document_id}).")

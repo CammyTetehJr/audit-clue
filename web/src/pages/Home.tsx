@@ -28,8 +28,8 @@ export function Home() {
         <div>
           <h1>{overview ? `${sentence(overview.dataset)} engagement` : "Engagement"}</h1>
           <p>
-            {ready.length} {ready.length === 1 ? "case is" : "cases are"} ready to accuse, {open.length - ready.length} still need evidence
-            and {accused.length} {accused.length === 1 ? "has" : "have"} been accused.
+            {new Set(cases.map((c) => c.person_id)).size} people tied to a scheme in {cases.length} {cases.length === 1 ? "case" : "cases"}.{" "}
+            {ready.length} ready to accuse, {open.length - ready.length} still need evidence, {accused.length} accused.
           </p>
         </div>
         <span className="spacer" />

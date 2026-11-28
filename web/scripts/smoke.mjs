@@ -59,7 +59,8 @@ else check("citation markers present", false);
 // Search filters the list
 await page.type('input[aria-label="Search cases"]', "nora");
 await sleep(300);
-check("case search filters", (await page.$$(".master-item")).length === 1);
+const found = await page.$$eval(".master-item", (items) => items.map((i) => i.textContent.toLowerCase()));
+check("case search filters", found.length > 0 && found.every((t) => t.includes("nora")), `${found.length} results`);
 
 // Runs: replay streams events
 await page.goto(BASE + "/runs", { waitUntil: "domcontentloaded" });
@@ -89,7 +90,9 @@ check("/cleared redirects to people", page.url().includes("/people?status=cleare
 check("cleared filter shows suppliers", (await text()).includes("Suppliers cleared"));
 await clickText(".segmented button", "Cases");
 await sleep(300);
-check("cases filter", (await page.$$(".table tbody tr.clickable")).length === 5);
+const expectedCases = (await (await fetch(BASE + "/api/people")).json()).filter((p) => p.status === "case").length;
+const shownCases = (await page.$$(".table tbody tr.clickable")).length;
+check("cases filter", shownCases === expectedCases, `${shownCases} of ${expectedCases}`);
 
 // Smoothness: no layout shift on first load or refresh (CLS above 0.05 fails)
 const stable = await browser.newPage();

@@ -140,6 +140,38 @@ def payee_without_address(docs):
             for d in docs if d.doc_type == "payee_setup" and d.value("Address as keyed") in NONE]
 
 
+def approval_recorded_by_other(docs):
+    # Someone recorded an approval in another person's name.
+    flags = []
+    for d in docs:
+        if d.doc_type != "journal_voucher":
+            continue
+        approved, recorded = d.value("Approved by"), d.value("Approval recorded by")
+        if recorded not in NONE and approved not in NONE and recorded != approved:
+            flags.append(Flag("approval_recorded_by_other", recorded, d.ref,
+                              f"approval recorded as {approved} via {d.value('Approval route')}", d.document_id, d.ref))
+    return flags
+
+
+def payee_at_employee_home(docs):
+    # A payee set up with an employee's home address, where the payee is not that employee.
+    homes = {}
+    for d in docs:
+        if d.doc_type == "personnel_file":
+            homes[d.value("Home address")] = (d.value("Employee"), d.value("Person ID"), d.document_id)
+    flags = []
+    for d in docs:
+        if d.doc_type != "payee_setup":
+            continue
+        payee, address = d.value("Payee name as keyed"), d.value("Address as keyed")
+        if address in homes and homes[address][0] != payee:
+            name, pid, personnel_doc = homes[address]
+            flags.append(Flag("payee_at_employee_home", f"{name} ({pid})", payee,
+                              f"{payee} (account {d.ref}) was set up with {name}'s home address {address}; personnel file {personnel_doc}",
+                              d.document_id, d.ref))
+    return flags
+
+
 def created_records(docs):
     # Employee or supplier records and who created them, e.g. a ghost created by HR.
     return [Flag("record_created", row["Changed by"], row["Record"], row["Changed at"], d.document_id, d.ref)
@@ -156,4 +188,5 @@ def run_all(docs_dir, standard_cost):
     docs = load_all(docs_dir)
     return (price_above_standard(docs, standard_cost) + self_accepted_goods(docs) + supplier_paid_to_other_holder(docs)
             + salary_paid_to_other_holder(docs) + claim_exceeds_receipts(docs) + bank_detail_changes(docs)
-            + manual_overrides(docs) + payee_without_address(docs) + created_records(docs) + unusual_messages(docs_dir))
+            + manual_overrides(docs) + payee_without_address(docs) + approval_recorded_by_other(docs) + payee_at_employee_home(docs)
+            + created_records(docs) + unusual_messages(docs_dir))
