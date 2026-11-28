@@ -42,15 +42,22 @@ def _ask(prompt, fallback):
         return {"text": fallback, "source": f"template ({type(e).__name__})"}
 
 
+def case_summary_template(case):
+    return {"text": " ".join(case["reasons"]), "source": "template"}
+
+
+def run_summary_template(events):
+    counts = {k: sum(e["kind"] == k for e in events) for k in ("lead", "request", "flag", "case", "cleared")}
+    return {"text": f"Screened the ledger into {counts['lead']} leads, requested {counts['request']} entries, "
+                    f"raised {counts['flag']} document findings, built {counts['case']} cases and cleared {counts['cleared']} look-alikes.",
+            "source": "template"}
+
+
 def case_summary(case, checklist, cleared_people):
     facts = {"case": case, "proof": checklist, "not_responsible": cleared_people}
-    fallback = " ".join(case["reasons"])
-    return _ask(CASE_PROMPT.format(facts=json.dumps(facts, default=str)), fallback)
+    return _ask(CASE_PROMPT.format(facts=json.dumps(facts, default=str)), case_summary_template(case)["text"])
 
 
 def run_summary(events):
     kept = [e for e in events if e["kind"] in ("run_started", "request", "documents", "case", "cleared", "run_finished")]
-    counts = {k: sum(e["kind"] == k for e in events) for k in ("lead", "request", "flag", "case", "cleared")}
-    fallback = (f"Screened the ledger into {counts['lead']} leads, requested {counts['request']} entries, "
-                f"raised {counts['flag']} document flags, built {counts['case']} cases and cleared {counts['cleared']} look-alikes.")
-    return _ask(RUN_PROMPT.format(events=json.dumps(kept[:200], default=str)), fallback)
+    return _ask(RUN_PROMPT.format(events=json.dumps(kept[:200], default=str)), run_summary_template(events)["text"])

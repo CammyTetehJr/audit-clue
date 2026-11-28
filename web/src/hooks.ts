@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { api } from "./api";
 import { prefetch, useResource } from "./data";
 
@@ -14,4 +15,24 @@ export const useRunSummary = (runId: string | null) => useResource(runId ? `run-
 export function prefetchCase(pid: string, scheme: string) {
   prefetch(`case:${pid}:${scheme}`, () => api.caseDetail(pid, scheme));
   prefetch(`case-summary:${pid}:${scheme}`, () => api.caseSummary(pid, scheme));
+}
+
+// Seconds since an ISO timestamp, ticking every second while active.
+export function useElapsed(since: string | null | undefined, active = true) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return since ? Math.max(0, (now - new Date(since).getTime()) / 1000) : 0;
+}
+
+// While a summary is still being written, ask again every few seconds.
+export function useRefreshWhilePending(pending: boolean | undefined, reload: () => unknown) {
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setInterval(reload, 4000);
+    return () => clearInterval(timer);
+  }, [pending, reload]);
 }

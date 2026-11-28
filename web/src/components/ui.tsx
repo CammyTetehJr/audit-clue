@@ -1,4 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 
 function useEscape(onClose: () => void) {
   useEffect(() => {
@@ -74,6 +75,10 @@ export function Status({ tone, children }: { tone: string; children: ReactNode }
   return <span className={`status ${tone}`}>{children}</span>;
 }
 
+export function Spinner({ label }: { label: string }) {
+  return <span className="spinner" role="status" aria-label={label} />;
+}
+
 export function Skeleton({ lines = 3 }: { lines?: number }) {
   return (
     <div className="stack" style={{ ["--gap" as string]: "10px" }} aria-busy="true" aria-label="Loading">
@@ -82,20 +87,27 @@ export function Skeleton({ lines = 3 }: { lines?: number }) {
   );
 }
 
-const ToastContext = createContext<(message: string) => void>(() => undefined);
+type ToastAction = { label: string; to: string };
+type Toast = { id: number; message: string; action?: ToastAction };
+const ToastContext = createContext<(message: string, action?: ToastAction) => void>(() => undefined);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
-  const [toasts, setToasts] = useState<{ id: number; message: string }[]>([]);
-  const push = useCallback((message: string) => {
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const push = useCallback((message: string, action?: ToastAction) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, message }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
+    setToasts((t) => [...t, { id, message, action }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 8000 : 4500);
   }, []);
   return (
     <ToastContext.Provider value={push}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
-        {toasts.map((t) => <div key={t.id} className="toast">{t.message}</div>)}
+        {toasts.map((t) => (
+          <div key={t.id} className="toast">
+            {t.message}
+            {t.action ? <> <Link to={t.action.to} onClick={() => setToasts((all) => all.filter((x) => x.id !== t.id))}>{t.action.label}</Link></> : null}
+          </div>
+        ))}
       </div>
     </ToastContext.Provider>
   );

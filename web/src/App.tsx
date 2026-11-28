@@ -1,7 +1,10 @@
 import { FolderSearch, LayoutDashboard, PlayCircle, Users } from "lucide-react";
-import { createContext, useContext, useEffect } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { Overview, sentence } from "./api";
+import { RunIndicator } from "./components/RunIndicator";
+import { useToast } from "./components/ui";
+import { invalidate } from "./data";
 import { useOverviewData } from "./hooks";
 import { Cases } from "./pages/Cases";
 import { Home } from "./pages/Home";
@@ -14,11 +17,25 @@ export const useOverview = () => useContext(OverviewContext);
 export function App() {
   const { data, reload } = useOverviewData();
   const overview = data ?? null;
+  const running = overview?.running ?? null;
+  const toast = useToast();
+  const lastRunning = useRef<string | null>(null);
+
+  // Poll faster while a run is going, so the sidebar keeps up.
+  useEffect(() => {
+    const timer = setInterval(reload, running ? 2000 : 8000);
+    return () => clearInterval(timer);
+  }, [reload, running]);
 
   useEffect(() => {
-    const timer = setInterval(reload, 8000);
-    return () => clearInterval(timer);
-  }, [reload]);
+    document.title = running ? "(Running) Audit Clue" : "Audit Clue";
+    const finished = lastRunning.current;
+    if (finished && !running) {
+      ["runs", "run-summary", "cases", "case", "people", "cleared"].forEach(invalidate);
+      toast(`Run finished: ${overview?.cases ?? 0} cases, ${overview?.cleared ?? 0} cleared.`, { label: "View run", to: `/runs/${finished}` });
+    }
+    lastRunning.current = running;
+  }, [running]);
 
   return (
     <OverviewContext.Provider value={{ overview, reload }}>
@@ -35,6 +52,7 @@ export function App() {
             <NavLink to="/people"><Users size={17} /> People</NavLink>
           </nav>
           <div className="sidebar-foot">
+            {overview?.run_progress ? <RunIndicator progress={overview.run_progress} /> : null}
             <div><span>Units spent</span><strong>{overview?.usage?.metered_units ?? "Offline"}</strong></div>
             <div><span>Documents held</span><strong>{overview?.documents ?? ""}</strong></div>
             <div><span>Narration</span><strong>{overview?.narration ?? ""}</strong></div>

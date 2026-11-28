@@ -51,7 +51,8 @@ await page.keyboard.press("Escape");
 await sleep(300);
 check("escape closes drawer", !(await page.$(".drawer")));
 
-// Citation markers open documents
+// Citation markers open documents. While Gemini is still writing, the template shows first: wait for the final summary.
+await page.waitForSelector(".cite button", { timeout: 90000 }).catch(() => null);
 const cite = await page.$(".cite button");
 if (cite) { await cite.click(); await sleep(500); check("citation opens drawer", !!(await page.$(".drawer"))); await page.keyboard.press("Escape"); }
 else check("citation markers present", false);

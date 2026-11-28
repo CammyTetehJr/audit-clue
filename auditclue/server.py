@@ -19,7 +19,7 @@ from . import cases, checks, config, data, narrate, proof
 from .api import ApiError, Client
 from .detectors import run_all
 from .documents import FILENAME, load
-from .events import Recorder, read_events, runs_dir, tail
+from .events import Recorder, is_closed, read_events, runs_dir, tail
 from .run import CASE_CHECKS, run_pipeline, standard_cost
 
 DATASET = config.DATASET
@@ -45,6 +45,7 @@ class State:
         self.lock = threading.Lock()
         self.running = None
         self.summaries = {}
+        self.writing = set()  # summaries Gemini is writing right now
         self.accused = {}
         self.refresh()
 
@@ -57,7 +58,9 @@ class State:
         with self.lock:
             self.leads, self.flags, self.cases, self.cleared = leads, flags, found, cleared
             self.documents = {m["document_id"]: p for p in docs_dir.iterdir() if (m := FILENAME.match(p.name))}
-            self.summaries = {}
+            # Keep a written summary while the case's facts are unchanged; only new or changed cases are rewritten.
+            facts = {(c.person_id, c.scheme): tuple(c.reasons) for c in found}
+            self.summaries = {k: v for k, v in self.summaries.items() if facts.get(k) == v["facts"]}
         self.refresh_accusations()
 
     def refresh_accusations(self):
@@ -72,16 +75,52 @@ class State:
 state = State()
 
 
-def warm_summaries(run_id=None):
+def _write_case_summary(person_id, scheme):
+    key = ("case", person_id, scheme)
+    state.writing.add(key)
+    try:
+        detail = case_detail(person_id, scheme)
+        summary = narrate.case_summary(detail["case"], detail["checklist"], detail["why_not_them"])
+        state.summaries[(person_id, scheme)] = {"facts": tuple(detail["case"]["reasons"]), "summary": summary}
+    finally:
+        state.writing.discard(key)
+
+
+def _write_run_summary(run_id):
+    # Announces the summary in the run's own log, so a live page knows what it is waiting for.
+    rec = Recorder(DATASET, run_id)
+    key = ("run", run_id)
+    state.writing.add(key)
+    try:
+        rec.emit("summary_started", writer=narration_source())
+        summary = narrate.run_summary(read_events(rec.path))
+        if not summary["source"].startswith("template"):  # cache only real narration
+            rec.path.with_suffix(".summary.json").write_text(json.dumps(summary))
+        rec.emit("summary_ready", source=summary["source"])
+    finally:
+        state.writing.discard(key)
+        rec.emit("run_closed")
+
+
+def _in_background(key, fn, *args):
+    # The writer clears the key when it finishes, so each summary is written once at a time.
+    if key not in state.writing:
+        state.writing.add(key)
+        threading.Thread(target=fn, args=args, daemon=True).start()
+
+
+def narration_source():
+    return config.GEMINI_MODEL if config.GEMINI_API_KEY else "templates"
+
+
+def warm_summaries():
     # Narration takes seconds per call, so write it ahead of the demo instead of on page load.
-    jobs = [lambda c=c: case_summary(c.person_id, c.scheme) for c in list(state.cases)]
-    if run_id:
-        jobs.append(lambda: run_summary(run_id))
-    for job in jobs:
-        try:
-            job()
-        except Exception:
-            log.exception("narration warm-up failed")
+    for c in list(state.cases):
+        if (c.person_id, c.scheme) not in state.summaries:
+            try:
+                _write_case_summary(c.person_id, c.scheme)
+            except Exception:
+                log.exception("narration warm-up failed")
 
 
 def _case(person_id, scheme):
@@ -151,14 +190,26 @@ def _with_labels(narrative):
     return {**narrative, "labels": labels(DOC_ID.findall(narrative["text"]))}
 
 
+def _run_progress(run_id):
+    # What the running run is doing now, for the sidebar indicator.
+    events = read_events(runs_dir(DATASET) / f"{run_id}.jsonl")
+    stages = [e for e in events if e["kind"] == "stage"]
+    stage = stages[-1] if stages else {}
+    kinds = {e["kind"] for e in events}
+    return {"run_id": run_id, "started": events[0]["at"] if events else None,
+            "stage": "summary" if "summary_started" in kinds else stage.get("stage", "starting"),
+            "requested": sum(e["kind"] == "request" for e in events), "total": stage.get("total"),
+            "documents": stage.get("documents")}
+
+
 @app.get("/api/overview")
 def overview():
     usage = _cached_usage()
     runs = sorted(runs_dir(DATASET).glob("*.jsonl"))
     return {"dataset": DATASET, "usage": usage, "leads": len(state.leads), "flags": sum(f.check in CASE_CHECKS for f in state.flags),
             "cases": len(state.cases), "cleared": len(state.cleared), "documents": len(state.documents),
-            "running": state.running, "latest_run": runs[-1].stem if runs else None,
-            "narration": config.GEMINI_MODEL if config.GEMINI_API_KEY else "templates"}
+            "running": state.running, "run_progress": _run_progress(state.running) if state.running else None,
+            "latest_run": runs[-1].stem if runs else None, "narration": narration_source()}
 
 
 @app.get("/api/leads")
@@ -214,11 +265,14 @@ def case_detail(person_id: str, scheme: str):
 
 @app.get("/api/cases/{person_id}/{scheme}/summary")
 def case_summary(person_id: str, scheme: str):
-    key = (person_id, scheme)
-    if key not in state.summaries:
-        detail = case_detail(person_id, scheme)
-        state.summaries[key] = narrate.case_summary(detail["case"], detail["checklist"], detail["why_not_them"])
-    return _with_labels(state.summaries[key])
+    # Gemini's summary when it is ready; until then the template at once, marked pending.
+    case = _case(person_id, scheme)
+    written = state.summaries.get((person_id, scheme))
+    if written:
+        return {**_with_labels(written["summary"]), "pending": False}
+    if config.GEMINI_API_KEY:
+        _in_background(("case", person_id, scheme), _write_case_summary, person_id, scheme)
+    return {**_with_labels(narrate.case_summary_template(asdict(case))), "pending": bool(config.GEMINI_API_KEY)}
 
 
 @app.get("/api/cleared")
@@ -254,18 +308,21 @@ def start_run(req: RunRequest):
     if state.running:
         raise HTTPException(409, f"Run {state.running} is still going")
     rec = Recorder(DATASET)
+    rec.emit("run_started", dataset=DATASET, budget=req.budget)  # the run is listed before this request returns
     state.running = rec.run_id
 
     def work():
         try:
             run_pipeline(DATASET, req.budget, rec)
+            state.refresh()
+            _write_run_summary(rec.run_id)
         except Exception as e:  # surface the failure in the stream instead of killing the server
             rec.emit("run_failed", error=str(e))
             rec.emit("run_finished", cases=0, cleared=0)
+            rec.emit("run_closed")
         finally:
-            state.refresh()
             state.running = None
-            warm_summaries(rec.run_id)
+            warm_summaries()
 
     threading.Thread(target=work, daemon=True).start()
     return {"run_id": rec.run_id}
@@ -279,7 +336,7 @@ def list_runs():
         finished = next((e for e in events if e["kind"] == "run_finished"), None)
         started = events[0] if events else {}
         out.append({"run_id": path.stem, "events": len(events), "budget": started.get("budget"),
-                    "started": started.get("at"), "finished": bool(finished),
+                    "started": started.get("at"), "finished": bool(finished), "closed": is_closed(path),
                     "cases": finished and finished["cases"], "cleared": finished and finished["cleared"]})
     return out
 
@@ -292,7 +349,7 @@ def run_events(run_id: str, speed: float = 0):
 
     def stream():
         previous = None
-        source = read_events(path) if speed > 0 else tail(path)
+        source = tail(path) if speed == 0 and not is_closed(path) else read_events(path)
         for event in source:
             if speed > 0 and previous:
                 gap = (datetime.fromisoformat(event["at"]) - datetime.fromisoformat(previous["at"])).total_seconds()
@@ -306,16 +363,19 @@ def run_events(run_id: str, speed: float = 0):
 
 @app.get("/api/runs/{run_id}/summary")
 def run_summary(run_id: str):
+    # Gemini's summary when it is ready; until then the template at once, marked pending.
     path = runs_dir(DATASET) / f"{run_id}.jsonl"
-    cached = path.with_suffix(".summary.json")
     if not path.exists():
         raise HTTPException(404, "No such run")
+    cached = path.with_suffix(".summary.json")
     if cached.exists():
-        return _with_labels(json.loads(cached.read_text()))
-    summary = narrate.run_summary(read_events(path))
-    if not summary["source"].startswith("template"):  # cache only real narration
-        cached.write_text(json.dumps(summary))
-    return _with_labels(summary)
+        return {**_with_labels(json.loads(cached.read_text())), "pending": False}
+    events = read_events(path)
+    writing = ("run", run_id) in state.writing or (state.running == run_id)
+    if config.GEMINI_API_KEY and not writing and any(e["kind"] == "run_finished" for e in events):
+        _in_background(("run", run_id), _write_run_summary, run_id)
+        writing = True
+    return {**_with_labels(narrate.run_summary_template(events)), "pending": bool(config.GEMINI_API_KEY) and writing}
 
 
 class AccuseRequest(BaseModel):

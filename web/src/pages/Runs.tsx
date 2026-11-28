@@ -1,14 +1,14 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { checkName, formatDate, Run, RunEvent, schemeName } from "../api";
+import { checkName, duration, formatDate, Narrative, Run, RunEvent, schemeName, stageText } from "../api";
 import { useOverview } from "../App";
 import { DocumentLink } from "../components/documents";
 import { Narration } from "../components/Narration";
 import { StartRunButton } from "../components/StartRun";
-import { Segmented, Skeleton, Status } from "../components/ui";
+import { Segmented, Skeleton, Spinner, Status } from "../components/ui";
 import { invalidate } from "../data";
-import { useRunSummary, useRuns } from "../hooks";
+import { useElapsed, useRefreshWhilePending, useRunSummary, useRuns } from "../hooks";
 
 const STAGES = [
   { id: "detect", label: "Leads found", kind: "lead" },
@@ -83,40 +83,74 @@ function Group({ title, events, open: initiallyOpen = false }: { title: string; 
   );
 }
 
+function SummaryPanel({ finished, summary, writingSince, model }: { finished: boolean; summary: Narrative | undefined; writingSince: string | null; model: string }) {
+  const writing = useElapsed(writingSince, !!summary?.pending);
+  let status: ReactNode = null;
+  if (!finished) status = <p className="waiting">The summary is written when the run finishes.</p>;
+  else if (summary?.pending) status = <p className="waiting"><Spinner label="Writing the summary" /> {model} is writing a fuller summary{writingSince ? `, ${duration(writing)} so far` : ""}. It replaces this one when ready, usually within a minute.</p>;
+  else if (summary?.source.startsWith("template") && model !== "templates") status = <p className="waiting">{model} did not respond, so this summary was written from a template.</p>;
+
+  return (
+    <section className="panel">
+      <div className="panel-head"><h2>Summary</h2></div>
+      <div className="panel-body stack" style={{ ["--gap" as string]: "12px" }}>
+        {finished ? <Narration narrative={summary ?? null} note="Written by {source} from this run's log. Numbers point to the source documents." /> : null}
+        {status}
+      </div>
+    </section>
+  );
+}
+
 function RunDetail({ run }: { run: Run }) {
-  const { reload } = useOverview();
+  const { overview, reload } = useOverview();
   const [speed, setSpeed] = useState<Speed>("instant");
   const [replayKey, setReplayKey] = useState(0);
-  const { events, done } = useRunEvents(run.run_id, speed, !run.finished, replayKey);
-  const { data: summary } = useRunSummary(run.finished ? run.run_id : null);
+  const { events, done } = useRunEvents(run.run_id, speed, !run.closed, replayKey);
+
+  const has = (kind: string) => events.some((e) => e.kind === kind);
+  const of = (kind: string) => events.filter((e) => e.kind === kind);
+  const finished = run.finished || has("run_finished");
+  const { data: summary, reload: reloadSummary } = useRunSummary(finished ? run.run_id : null);
+  useRefreshWhilePending(summary?.pending, reloadSummary);
+
+  const summaryReady = has("summary_ready");
+  useEffect(() => {
+    if (summaryReady) invalidate(`run-summary:${run.run_id}`);
+  }, [summaryReady]);
 
   useEffect(() => {
-    // A live run just finished: refresh everything it may have changed.
-    if (done && !run.finished && events.some((e) => e.kind === "run_finished")) {
+    // A live run just closed: refresh everything it may have changed.
+    if (done && !run.closed && has("run_finished")) {
       reload();
       ["runs", "cases", "case", "people", "cleared"].forEach(invalidate);
     }
   }, [done]);
 
-  const count = (kind: string) => events.filter((e) => e.kind === kind).length;
-  const stage = [...events].reverse().find((e) => e.kind === "stage")?.stage;
-  const finished = run.finished || events.some((e) => e.kind === "run_finished");
+  const live = !run.closed && !done;
+  const started = events[0]?.at ?? run.started;
+  const budget = run.budget ?? (events[0]?.budget as number | undefined) ?? 0;
+  const elapsed = useElapsed(started, live);
+  const stageEvent = [...events].reverse().find((e) => e.kind === "stage");
+  const stage = has("summary_started") && !summaryReady ? "summary" : (stageEvent?.stage as string | undefined);
   const failed = events.find((e) => e.kind === "run_failed");
-  const of = (kind: string) => events.filter((e) => e.kind === kind);
   const units = [...events].reverse().find((e) => e.kind === "units");
+  const progress = { requested: of("request").length, total: stageEvent?.total as number | undefined, documents: stageEvent?.documents as number | undefined };
 
   return (
     <div className="stack" style={{ ["--gap" as string]: "20px" }}>
       <div className="row" style={{ flexWrap: "wrap" }}>
         <div>
-          <h2>Run of {formatDate(run.started)}</h2>
+          <h2>Run of {formatDate(started)}</h2>
           <p className="secondary">
-            Budget {run.budget ?? 0} units{units ? `, ${s(units, "used")} used in total on this engagement` : ""}.
+            Budget {budget} units{units ? `, ${s(units, "used")} used in total on this engagement` : ""}.
           </p>
         </div>
         <span className="spacer" />
-        {failed ? <Status tone="danger">Stopped</Status> : !done ? <Status tone="accent">{run.finished ? "Replaying" : "Running"}</Status> : <Status tone="success">Finished</Status>}
-        {run.finished ? (
+        {failed ? <Status tone="danger">Stopped</Status>
+          : live ? <span className="waiting"><Spinner label="Run in progress" /> {stageText(stage ?? "", progress)}, {duration(elapsed)}</span>
+          : !done ? <Status tone="accent">Replaying</Status>
+          : <Status tone="success">Finished</Status>}
+        {run.closed ? (
           <>
             <Segmented label="Playback speed" value={speed} onChange={(v) => { setSpeed(v); setReplayKey((k) => k + 1); }}
               options={[{ id: "instant", label: "Instant" }, { id: "25", label: "25x" }, { id: "5", label: "5x" }]} />
@@ -129,21 +163,16 @@ function RunDetail({ run }: { run: Run }) {
         {STAGES.map((st) => (
           <div key={st.id} className={`step ${stage === st.id && !done ? "active" : ""}`}>
             <span>{st.label}</span>
-            <strong>{count(st.kind)}</strong>
+            <strong>{of(st.kind).length}</strong>
+            {stage === st.id && !done ? <span className="now">{stageText(st.id, progress)}</span> : null}
           </div>
         ))}
       </div>
 
       {failed ? <div className="notice danger">The run stopped: {s(failed, "error")}</div> : null}
 
-      {finished ? (
-        <section className="panel">
-          <div className="panel-head"><h2>Summary</h2></div>
-          <div className="panel-body">
-            <Narration narrative={summary ?? null} note="Written by {source} from this run's log. Numbers point to the source documents." />
-          </div>
-        </section>
-      ) : null}
+      <SummaryPanel finished={finished} summary={summary} model={overview?.narration ?? "templates"}
+        writingSince={(events.find((e) => e.kind === "summary_started")?.at as string | undefined) ?? null} />
 
       <section className="panel">
         <div className="panel-head"><h2>Outcome</h2></div>
@@ -170,7 +199,19 @@ export function Runs() {
   const { data: runs, reload } = useRuns();
 
   useEffect(() => { reload(); }, [overview?.running]);
-  const selected = useMemo(() => runs?.find((r) => r.run_id === runId) ?? runs?.[0], [runs, runId]);
+
+  // A run that was just started may not be in the list yet: show it at once and keep asking until it is.
+  const listed = runs?.find((r) => r.run_id === runId);
+  const placeholder: Run | undefined = runId && runs && !listed
+    ? { run_id: runId, events: 0, budget: null, started: null, finished: false, closed: false, cases: null, cleared: null }
+    : undefined;
+  useEffect(() => {
+    if (!placeholder) return;
+    const timer = setInterval(reload, 1500);
+    return () => clearInterval(timer);
+  }, [!!placeholder]);
+  const selected = listed ?? placeholder ?? runs?.[0];
+  const list = placeholder && runs ? [placeholder, ...runs] : runs;
 
   return (
     <div className="page">
@@ -182,7 +223,7 @@ export function Runs() {
         <span className="spacer" />
         <StartRunButton primary />
       </div>
-      {!runs ? <Skeleton /> : runs.length === 0 ? (
+      {!list ? <Skeleton /> : list.length === 0 ? (
         <div className="empty panel">
           <h2>No runs yet</h2>
           <p>Start a run with 0 units to rebuild cases from the documents already held, or give it a budget to request new documents.</p>
@@ -191,11 +232,11 @@ export function Runs() {
       ) : (
         <div className="runs-layout">
           <nav className="panel" aria-label="Runs">
-            {runs.map((r) => (
+            {list.map((r) => (
               <a key={r.run_id} href={`/runs/${r.run_id}`} onClick={(e) => { e.preventDefault(); navigate(`/runs/${r.run_id}`); }}
                 className={`master-item ${selected?.run_id === r.run_id ? "on" : ""}`}>
-                {formatDate(r.started)}
-                <small>{r.finished ? `${r.cases ?? 0} cases, ${r.cleared ?? 0} cleared, ${r.budget ?? 0} units` : "Running"}</small>
+                {r.started ? formatDate(r.started) : "Just started"}
+                <small>{r.closed ? `${r.cases ?? 0} cases, ${r.cleared ?? 0} cleared, ${r.budget ?? 0} units` : r.finished ? "Writing the summary" : "Running"}</small>
               </a>
             ))}
           </nav>

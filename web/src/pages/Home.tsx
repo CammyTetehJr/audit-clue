@@ -3,8 +3,9 @@ import { caseStatus, formatDate, schemeName, sentence } from "../api";
 import { useOverview } from "../App";
 import { Narration } from "../components/Narration";
 import { StartRunButton } from "../components/StartRun";
-import { Skeleton, Status } from "../components/ui";
-import { prefetchCase, useCases, useRuns, useRunSummary } from "../hooks";
+import { RunIndicator } from "../components/RunIndicator";
+import { Skeleton, Spinner, Status } from "../components/ui";
+import { prefetchCase, useCases, useRefreshWhilePending, useRuns, useRunSummary } from "../hooks";
 
 export function Home() {
   const { overview } = useOverview();
@@ -12,7 +13,8 @@ export function Home() {
   const { data: cases } = useCases();
   const { data: runs } = useRuns();
   const latest = runs?.[0] ?? null;
-  const { data: summary } = useRunSummary(latest?.finished ? latest.run_id : null);
+  const { data: summary, reload: reloadSummary } = useRunSummary(latest?.finished ? latest.run_id : null);
+  useRefreshWhilePending(summary?.pending, reloadSummary);
 
   if (!cases || !runs) {
     return <div className="page"><Skeleton lines={8} /></div>;
@@ -69,9 +71,14 @@ export function Home() {
           {latest ? <Link to={`/runs/${latest.run_id}`}>Open run</Link> : null}
         </div>
         <div className="panel-body narration-slot">
-          {!latest ? <p className="secondary">No runs yet.</p> : latest.finished
-            ? <Narration narrative={summary ?? null} note="Written by {source} from the run log. Numbers point to the source documents." />
-            : <p className="secondary">The run is in progress. Open it to follow along.</p>}
+          {!latest ? <p className="secondary">No runs yet.</p>
+            : overview?.run_progress?.run_id === latest.run_id && !latest.finished ? <RunIndicator progress={overview.run_progress} />
+            : (
+              <>
+                <Narration narrative={summary ?? null} note="Written by {source} from the run log. Numbers point to the source documents." />
+                {summary?.pending ? <p className="waiting" style={{ marginTop: 10 }}><Spinner label="Writing the summary" /> {overview?.narration} is writing a fuller summary. It replaces this one when ready.</p> : null}
+              </>
+            )}
         </div>
       </section>
 
