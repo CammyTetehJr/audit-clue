@@ -28,6 +28,22 @@ Every look-alike below was confirmed with documents or a wrong Practice accusati
 | Payroll | payslip, timesheet, personnel file, payroll bank change history, HR actions (termination, rehire, resignation_withdrawn) |
 | Manual wire | journal voucher (prepared, approved, approval route), wire instruction, payee setup (who keyed the account), registry extract, change history |
 
+## Confirmed culprit patterns
+
+### Fake deliveries from a real supplier (Nora S. Keston, Ostmark Actuators Inc)
+
+Found by matching the worked example's exact wording, not by ledger statistics.
+
+| Layer | Tell |
+|---|---|
+| Correspondence | she names the supplier: "Please prioritise Ostmark Actuators Inc in the next run" and, asked by stores, "Delivered direct to the line. I signed the receipts myself." Innocent requesters write "prioritise PO-xxxxx" and "Delivered direct to site". |
+| Goods receipt | "Accepted by" is the requester herself, stores log "None recorded" (real orders: accepted and logged by a stores operative) |
+| Purchase order | requested by her, ship-to differs from the supplier's usual site |
+| Ledger | a few small invoices (3 of 131) dated on the days she pushed for payment, hidden among the supplier's real orders |
+| Ownership | not needed: the registry owner is unrelated to her |
+
+How to apply: scan every correspondence for the guilty phrasing, then request the small invoices dated next to those messages and check the goods receipt.
+
 ## Confirmed look-alikes (do not accuse)
 
 | Signal | Why it is innocent | Evidence that clears it |
@@ -50,8 +66,10 @@ Every look-alike below was confirmed with documents or a wrong Practice accusati
 - Credit notes larger than the customer's total sales (Iskgate, Estridge).
 - Expense receipts (jpg, pdf) not yet compared across claims for reuse.
 
-## Wrong Practice accusations so far
+## Wrong Practice accusations so far (Nora S. Keston was later found with smaller entries)
+
+Practice feedback after a culprit is found just repeats `correct` without re-scoring, so it cannot be used to bisect entries.
 
 Leslie K. Dunman, Esme Y. Hartman, Aisha V. Blackwick, Kofi D. Mercombe, Vera D. Cromton, Quinn K. Pemworth,
-Nora S. Keston, Lena T. Winley, Peter T. Greenmore, Laura E. Winwood, Dev K. Mercombe, Mateo H. Bradbrook,
+Lena T. Winley, Peter T. Greenmore, Laura E. Winwood, Dev K. Mercombe, Mateo H. Bradbrook,
 Priya L. Everridge, Sofia G. Garbrook. Treat them as cleared for the entries cited.
