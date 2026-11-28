@@ -60,6 +60,23 @@ Development (hot reload): run the same uvicorn command, then `cd web && npm run 
 - `cd web && npm run smoke` (add `BASE_URL=http://localhost:8000` for the production build) clicks through every screen in Chrome and fails on any layout shift above 0.05 on load or refresh. It never submits an accusation.
 - Narration uses Gemini when `GEMINI_API_KEY` is set in `.env` (model from `GEMINI_MODEL`), plain templates otherwise. It only restates facts and cites document IDs.
 
+## ClickHouse warehouse
+
+The ledger also lives in ClickHouse Cloud (`audit_clue.ledger`, one `dataset` column for practice and final).
+ClickHouse reads the gzip ledger straight from the Audit Clue download URL, so nothing is uploaded from a laptop.
+
+```bash
+.venv/bin/pip install clickhousectl==0.6.1          # ops tool, not an app dependency
+# .env: CLICKHOUSE_CLOUD_API_KEY, CLICKHOUSE_CLOUD_API_SECRET (from the downloaded key file), CLICKHOUSE_SERVICE_ID
+clickhouse/load.sh practice                         # or final on Sunday; replaces that dataset's rows, prints a reconciliation
+```
+
+- `clickhouse/schema.sql`: database and table.
+- `clickhouse/load_ledger.sql`: `INSERT ... SELECT FROM url(...)` with an explicit all-text structure and gzip.
+- `clickhouse/rekeyed_paid_twice.sql`: the paid-twice detector in ClickHouse SQL; on Practice it returns the same six suppliers as the DuckDB pipeline.
+
+Practice load: 107,930 lines in about 4.6 s, reconciled to the local copy (lines, entries, debits, credits, date range).
+
 ## Other commands
 
 | command | cost | what it does |
