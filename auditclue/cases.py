@@ -137,8 +137,10 @@ def _self_approved_payments(leads, by_check, docs, case, cleared):
         c = case(f"({lead.people[0]})", "self_approved_payments")
         c.entries += lead.entries
         c.document_ids += [doc for _, _, doc in hits] + [no_address[account] for _, account, _ in hits]
+        wire, account = hits[0][2], hits[0][1]
         c.reasons.append(f"They prepared and approved {len(lead.entries)} payments themselves on dates no delegation covers "
-                         f"(records zip delegations/all.csv, policy/POL-DOA.html); the payee has no address on file ({hits[0][2]}).")
+                         f"(records zip delegations/all.csv, policy/POL-DOA.html). The payments went by wire ({wire}) to "
+                         f"account {account}, whose payee setup has no address on file ({no_address[account]}).")
 
 
 def _fake_deliveries(by_check, entry_of, case):

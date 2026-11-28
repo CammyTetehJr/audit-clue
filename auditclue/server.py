@@ -2,8 +2,10 @@
 
 import json
 import mimetypes
+import logging
 import threading
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime
 from dataclasses import asdict
 
@@ -19,7 +21,16 @@ from .events import Recorder, read_events, runs_dir, tail
 from .run import run_pipeline, standard_cost
 
 DATASET = config.DATASET
-app = FastAPI(title="Audit Clue")
+log = logging.getLogger("auditclue")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    threading.Thread(target=warm_summaries, daemon=True).start()
+    yield
+
+
+app = FastAPI(title="Audit Clue", lifespan=lifespan)
 
 
 class State:
@@ -44,6 +55,18 @@ class State:
 
 
 state = State()
+
+
+def warm_summaries(run_id=None):
+    # Narration takes seconds per call, so write it ahead of the demo instead of on page load.
+    jobs = [lambda c=c: case_summary(c.person_id, c.scheme) for c in list(state.cases)]
+    if run_id:
+        jobs.append(lambda: run_summary(run_id))
+    for job in jobs:
+        try:
+            job()
+        except Exception:
+            log.exception("narration warm-up failed")
 
 
 def _case(person_id, scheme):
@@ -195,6 +218,7 @@ def start_run(req: RunRequest):
         finally:
             state.refresh()
             state.running = None
+            warm_summaries(rec.run_id)
 
     threading.Thread(target=work, daemon=True).start()
     return {"run_id": rec.run_id}
@@ -236,9 +260,15 @@ def run_events(run_id: str, speed: float = 0):
 @app.get("/api/runs/{run_id}/summary")
 def run_summary(run_id: str):
     path = runs_dir(DATASET) / f"{run_id}.jsonl"
+    cached = path.with_suffix(".summary.json")
     if not path.exists():
         raise HTTPException(404, "No such run")
-    return narrate.run_summary(read_events(path))
+    if cached.exists():
+        return json.loads(cached.read_text())
+    summary = narrate.run_summary(read_events(path))
+    if not summary["source"].startswith("template"):  # cache only real narration
+        cached.write_text(json.dumps(summary))
+    return summary
 
 
 class AccuseRequest(BaseModel):

@@ -94,7 +94,8 @@ def salary_paid_to_other_holder(docs):
         employee, account = d.value("Employee"), d.value("Paid to account")
         holder = holders.get(account)
         if holder and holder != employee:
-            flags.append(Flag("salary_to_other_holder", "", d.value("Person ID"), f"{employee} paid into {account} held by {holder}",
+            held_by = "an account with no payee name on file" if holder.lower().startswith("name as keyed") else f"{account} held by {holder}"
+            flags.append(Flag("salary_to_other_holder", "", d.value("Person ID"), f"{employee} paid into {held_by}",
                               d.document_id, d.ref))
     return flags
 

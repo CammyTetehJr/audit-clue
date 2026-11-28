@@ -9,15 +9,18 @@ from . import config
 ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 CASE_PROMPT = """You are the assistant of an external auditor. Write a short case summary for the auditor.
-Rules: use only the facts in the JSON below; cite every document as [doc-id]; no speculation, no adjectives about guilt,
-no headings, 3 to 5 sentences, plain text.
+Rules: use only the facts in the JSON below; cite every document as [doc-id]; say what each document shows, not what it
+means; no judgement words such as unauthorized, fraudulent, suspicious or illegal; refer to people by name or "they", never
+he or she; no headings; 3 to 5 sentences; plain text.
 
 Facts:
 {facts}"""
 
 RUN_PROMPT = """You are the assistant of an external auditor. Summarise this investigation run for the auditor in 4 to 6
 short sentences: what was screened, what was requested and why, what the documents showed, who was cleared and why.
-Rules: use only the events below; cite documents as [doc-id] and entries as GJ numbers; no speculation; plain text.
+Rules: use only the events below; cite documents as [doc-id] and entries as GJ numbers; say what each document shows, not
+what it means; no judgement words such as unauthorized, fraudulent, suspicious or illegal; refer to people by name or
+"they", never he or she; plain text.
 
 Events:
 {events}"""
