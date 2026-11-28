@@ -51,6 +51,9 @@ class Client:
         self._log("spend.jsonl", {"ids": ids, "reason": reason, "usage": resp.get("usage")})
         return resp
 
+    def cached_ids(self):
+        return {p.stem for p in self.pbc_dir.glob("*.json")}
+
     def cached(self, txn_id):
         path = self._cache_path(txn_id)
         return json.loads(path.read_text())["response"] if path.exists() else None

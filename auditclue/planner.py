@@ -1,38 +1,25 @@
-"""Choose which entries to request next: one invoice per suspicious supplier we know nothing about yet."""
+"""Pick which entries to request: the strongest leads first, one entry each, never one we already hold."""
 
-from collections import defaultdict
 from dataclasses import dataclass
 
 
 @dataclass
 class Request:
-    supplier: str
     entry: str
+    scheme: str
+    why: str
     score: float
-    reasons: list[str]
 
 
-def plan(con, leads, facts, top):
-    covered = {f.subject for f in facts if f.relation == "remittance_account"}
-    ranked = [(s, score, reasons) for s, (score, reasons) in _supplier_scores(con, leads).items() if s not in covered]
-    ranked.sort(key=lambda item: -item[1])
-    return [Request(s, _largest_invoice(con, s), score, sorted(reasons)) for s, score, reasons in ranked[:top]]
-
-
-def _supplier_scores(con, leads):
-    supplier_of = dict(con.execute("""
-        SELECT entry, supplier FROM invoices UNION ALL SELECT entry, supplier FROM payments
-    """).fetchall())
-    scores = defaultdict(lambda: [0.0, set()])
+def plan(leads, held_entries, budget):
+    chosen, seen = [], set(held_entries)
     for lead in leads:
-        for supplier in {supplier_of.get(e) for e in lead.entries} - {None, ""}:
-            scores[supplier][0] += lead.score
-            scores[supplier][1].add(lead.detector)
-    return scores
-
-
-def _largest_invoice(con, supplier):
-    # The biggest invoice is the one a fraudster most needs to hide, and it returns the same supplier records.
-    return con.execute(
-        "SELECT entry FROM invoices WHERE supplier = ? ORDER BY amount DESC LIMIT 1", [supplier]
-    ).fetchone()[0]
+        if len(chosen) >= budget:
+            break
+        if any(e in held_entries for e in lead.entries):  # already holding documents for this lead
+            continue
+        for entry in lead.request:
+            if entry not in seen:
+                seen.add(entry)
+                chosen.append(Request(entry, lead.scheme, lead.why, lead.score))
+    return chosen[:budget]

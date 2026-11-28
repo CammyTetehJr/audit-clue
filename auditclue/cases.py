@@ -1,0 +1,149 @@
+"""Turn leads and document flags into cases. A case needs a document naming the person; everything else is cleared with a reason."""
+
+import re
+from collections import defaultdict
+from dataclasses import dataclass, field
+
+from .checks import PARTY_ID, party_id
+from .documents import load_all
+
+COMPANY = re.compile(r"\b(LLC|Ltd|Inc|Co|Corp|Factoring|Bank|Holdings|Partners|Group)\b")
+
+
+@dataclass
+class Case:
+    person_id: str
+    name: str
+    scheme: str
+    entries: list[str] = field(default_factory=list)
+    document_ids: list[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+
+    def reasoning(self):
+        text = f"{self.name} ({self.person_id}), {self.scheme.replace('_', ' ')}: " + " ".join(self.reasons)
+        return text[:4000]
+
+
+@dataclass
+class Clearance:
+    subject: str
+    reason: str
+
+
+def split_person(text):
+    pid = party_id(text)
+    return pid, PARTY_ID.sub("", text or "").strip()
+
+
+def build(con, leads, flags, docs_dir):
+    docs = load_all(docs_dir)
+    by_check = defaultdict(list)
+    for f in flags:
+        by_check[f.check].append(f)
+    entry_of = _entry_lookup(con)
+    names = dict(con.execute("SELECT person_id, name FROM staff").fetchall())
+    cases, cleared = {}, []
+
+    def case(person, scheme):
+        pid, name = split_person(person)
+        return cases.setdefault((pid, scheme), Case(pid, name or names.get(pid, ""), scheme))
+
+    _bank_redirects(con, by_check, entry_of, case, cleared)
+    _ghosts(con, by_check, case)
+    _inflated_expenses(leads, by_check, entry_of, case, cases)
+    _self_approved_payments(leads, by_check, docs, case, cleared)
+    _fake_deliveries(by_check, entry_of, case)
+    for c in cases.values():
+        c.entries = list(dict.fromkeys(e for e in c.entries if e))[:100]
+        c.document_ids = list(dict.fromkeys(c.document_ids))[:20]
+        c.reasons = list(dict.fromkeys(c.reasons))
+    return list(cases.values()), cleared
+
+
+def _ref(entry_or_ref):
+    # GJ-2025-0012132 and the document ref "12132" (or receipt "12132.1") share this key.
+    return str(entry_or_ref).split("-")[-1].split(".")[0].lstrip("0")
+
+
+def _entry_lookup(con):
+    numbers = {_ref(e): e for (e,) in con.execute("SELECT entry FROM entries").fetchall()}
+    return lambda ref: numbers.get(_ref(ref))
+
+
+def _bank_redirects(con, by_check, entry_of, case, cleared):
+    changes = defaultdict(list)
+    for f in by_check["bank_detail_change"]:
+        changes[f.subject].append(f)
+    for paid in by_check["paid_to_other_holder"]:
+        holder = paid.detail.split(" held by ")[-1]
+        if COMPANY.search(holder):
+            cleared.append(Clearance(paid.subject, f"{paid.detail}: account belongs to a company, e.g. a factoring assignment"))
+            continue
+        if not changes[paid.subject]:
+            cleared.append(Clearance(paid.subject, f"{paid.detail}: account was on file from onboarding, check the disclosures register"))
+            continue
+        for change in changes[paid.subject]:
+            c = case(change.person, "supplier_payments_redirected")
+            supplier = paid.detail.split(" paid into ")[0]
+            since = change.detail[:10]
+            c.entries += [entry_of(paid.ref)] + [e for (e,) in con.execute(
+                "SELECT entry FROM entries WHERE memo LIKE ? AND date >= ? ORDER BY (memo LIKE '%inv R-%' OR memo LIKE '%inv A-%' OR memo LIKE '%inv CR-%') DESC, date",
+                [f"%{supplier}%", since]).fetchall()]
+            c.document_ids += [change.document_id, paid.document_id]
+            c.reasons.append(f"On {since} they changed {supplier}'s bank details (change history {change.document_id}); "
+                             f"payments then went to {paid.detail.split(' paid into ')[-1]} (payment instruction {paid.document_id}).")
+
+
+def _ghosts(con, by_check, case):
+    creators = {f.subject: f for f in by_check["record_created"]}
+    for paid in by_check["salary_to_other_holder"]:
+        created = creators.get(paid.subject)
+        if not created:
+            continue
+        c = case(created.person, "ghost_employees")
+        c.entries += [e for (e,) in con.execute(
+            "SELECT p.entry FROM payroll p JOIN staff s ON s.employee_no = p.employee_no WHERE s.person_id = ? ORDER BY p.date",
+            [paid.subject]).fetchall()]
+        c.document_ids += [created.document_id, paid.document_id]
+        c.reasons.append(f"They created employee record {paid.subject} ({created.document_id}); its salary is paid to an account "
+                         f"held by someone else: {paid.detail} (payslip {paid.document_id}).")
+
+
+def _inflated_expenses(leads, by_check, entry_of, case, cases):
+    near = {l.people[0]: l.entries for l in leads if l.scheme == "inflated_expenses" and l.people}
+    for flag in by_check["claim_exceeds_receipts"]:
+        c = case(flag.person, "inflated_expenses")
+        c.entries += [entry_of(flag.ref)] + near.get(flag.subject, [])
+        c.document_ids.append(flag.document_id)
+        c.reasons.append(f"{flag.detail} (claim form {flag.document_id}); other claims sit just under the second-approval limit in POL-EXP.")
+    for msg in by_check["rare_message"]:
+        if "receipt total differs" in msg.detail.lower():
+            pid = party_id(msg.subject)
+            c = cases.get((pid, "inflated_expenses"))
+            if c:
+                c.document_ids.append(msg.document_id)
+                c.reasons.append(f"Accounts payable queried a receipt total that differs from the claim ({msg.document_id}).")
+
+
+def _self_approved_payments(leads, by_check, docs, case, cleared):
+    no_address = {f.subject for f in by_check["payee_without_address"]}
+    beneficiary = {_ref(d.ref): (d.value("Beneficiary account"), d.document_id) for d in docs if d.doc_type == "wire_instruction"}
+    for lead in (l for l in leads if l.scheme == "self_approval_outside_delegation"):
+        hits = [(e, *beneficiary[_ref(e)]) for e in lead.entries if _ref(e) in beneficiary]
+        hits = [(e, account, doc) for e, account, doc in hits if account in no_address]
+        if not hits:
+            cleared.append(Clearance(lead.people[0], f"{lead.why}, but no payment went to an unidentifiable payee"))
+            continue
+        c = case(f"({lead.people[0]})", "self_approved_payments")
+        c.entries += lead.entries
+        c.document_ids += [doc for _, _, doc in hits]
+        c.reasons.append(f"They prepared and approved {len(lead.entries)} payments themselves on dates no delegation covers "
+                         f"(records zip delegations/all.csv, policy/POL-DOA.html); the payee has no address on file ({hits[0][2]}).")
+
+
+def _fake_deliveries(by_check, entry_of, case):
+    for flag in by_check["self_accepted_goods"]:
+        c = case(flag.person, "fake_deliveries")
+        c.entries.append(entry_of(flag.ref))
+        c.document_ids.append(flag.document_id)
+        c.reasons.append(f"{flag.subject}: {flag.detail} (goods receipt {flag.document_id}).")
