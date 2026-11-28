@@ -32,6 +32,7 @@ Switch to the main case on Sunday with `--dataset final` or `AUDIT_CLUE_DATASET=
 | `load` | free | load ledger, entries and every records CSV into DuckDB |
 | `leads` | free | run all detectors, write `data/<dataset>/leads.json` |
 | `suspects` | free | aggregate leads per person |
+| `evidence` | free | parse held documents into facts, link suppliers to employees, write `evidence.json` |
 | `pbc GJ-... [--reason "..."]` | **1 unit per ID** | request documents, download them to `data/<dataset>/docs/` |
 | `usage` | free | metered usage so far |
 | `accusations` | free | list standing accusations |
@@ -47,6 +48,8 @@ Switch to the main case on Sunday with `--dataset final` or `AUDIT_CLUE_DATASET=
 
 ```
 auditclue/
+  documents.py        held PBC documents -> text cells, label values, table rows
+  evidence.py         identity facts (owners, accounts, addresses, households) and supplier-employee links
   api.py              API client: PBC cache, spend log, document download, accuse
   data.py             ledger + records zip -> DuckDB (ledger, entries, invoices, payments, staff, ...)
   detectors/

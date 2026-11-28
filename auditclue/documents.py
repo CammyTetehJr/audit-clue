@@ -1,40 +1,108 @@
-"""Turn downloaded PBC documents into plain text."""
+"""Read downloaded PBC documents as plain text, ordered text cells, and table rows."""
 
+import csv
+import re
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 
 SKIPPED_TAGS = {"style", "script", "head", "svg"}
 BLOCK_TAGS = {"p", "div", "tr", "li", "h1", "h2", "h3", "h4", "br", "table", "section"}
+PUNCTUATION_ONLY = re.compile(r"^[.:\s]+$")
+FILENAME = re.compile(r"^(?P<document_id>doc-[0-9a-f]+)__(?P<doc_type>[a-z_]+)-(?P<ref>.+)\.(?P<ext>\w+)$")
 
 
-class _TextExtractor(HTMLParser):
+@dataclass
+class Document:
+    document_id: str
+    doc_type: str
+    ref: str
+    path: Path
+    cells: list[str] = field(default_factory=list)
+    rows: list[list[str]] = field(default_factory=list)
+
+    def value(self, label):
+        # Value printed right after a label, e.g. "Home address" -> "8391 Foundry Avenue; Marlow Heights".
+        labels = [c.lower() for c in self.cells]
+        target = label.lower()
+        return self.cells[labels.index(target) + 1] if target in labels[:-1] else None
+
+    def table(self, *headers):
+        # Rows below the first header row that contains every given header, as dicts.
+        for i, row in enumerate(self.rows):
+            if all(h in row for h in headers):
+                body = []
+                for r in self.rows[i + 1:]:
+                    if len(r) != len(row) or r[0] == row[0]:
+                        break
+                    body.append(dict(zip(row, r)))
+                return [r for r in body if r.get(row[0]) not in ("None recorded", "-")]
+        return []
+
+
+class _Extractor(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.parts = []
         self.skip_depth = 0
+        self.cells, self.rows, self.text_parts = [], [], []
+        self._row, self._cell = None, None
 
     def handle_starttag(self, tag, attrs):
         if tag in SKIPPED_TAGS:
             self.skip_depth += 1
-        elif tag in BLOCK_TAGS:
-            self.parts.append("\n")
+        elif tag == "tr":
+            self._row = []
         elif tag in ("td", "th"):
-            self.parts.append(" | ")
+            self._cell = []
+        if tag in BLOCK_TAGS:
+            self.text_parts.append("\n")
 
     def handle_endtag(self, tag):
         if tag in SKIPPED_TAGS:
             self.skip_depth -= 1
+        elif tag in ("td", "th") and self._row is not None and self._cell is not None:
+            self._row.append(" ".join("".join(self._cell).split()))
+            self._cell = None
+        elif tag == "tr" and self._row:
+            self.rows.append(self._row)
+            self._row = None
 
     def handle_data(self, data):
-        if not self.skip_depth:
-            self.parts.append(data)
+        if self.skip_depth:
+            return
+        self.text_parts.append(data)
+        text = " ".join(data.split())
+        if text and not PUNCTUATION_ONLY.match(text):
+            self.cells.append(text)
+        if self._cell is not None:
+            self._cell.append(data)
+
+
+def load(path):
+    path = Path(path)
+    match = FILENAME.match(path.name)
+    if not match:
+        return None
+    doc = Document(match["document_id"], match["doc_type"], match["ref"], path)
+    if match["ext"] == "html":
+        parser = _Extractor()
+        parser.feed(path.read_text(errors="replace"))
+        doc.cells, doc.rows = parser.cells, parser.rows
+    elif match["ext"] == "csv":
+        doc.rows = [r for r in csv.reader(path.read_text(errors="replace").splitlines()) if r]
+        doc.cells = [c for r in doc.rows for c in r]
+    return doc
+
+
+def load_all(docs_dir):
+    return [d for d in (load(p) for p in sorted(Path(docs_dir).iterdir())) if d]
 
 
 def html_to_text(html):
-    parser = _TextExtractor()
+    parser = _Extractor()
     parser.feed(html)
-    lines = (" ".join(line.split()) for line in "".join(parser.parts).splitlines())
-    return "\n".join(line for line in lines if line.strip(" |"))
+    lines = (" ".join(line.split()) for line in "".join(parser.text_parts).splitlines())
+    return "\n".join(line for line in lines if line.strip())
 
 
 def read_text(path):

@@ -9,6 +9,7 @@ from rich.table import Table
 from . import config, data
 from .api import Client
 from .detectors import run_all
+from .evidence import extract_facts, find_links
 
 console = Console(width=200)
 
@@ -60,6 +61,22 @@ def suspects(args):
     console.print(table)
 
 
+def evidence(args):
+    docs_dir = config.data_dir(args.dataset) / "docs"
+    staff = [name for (name,) in data.connect(args.dataset).execute("SELECT name FROM staff").fetchall()]
+    facts = extract_facts(docs_dir)
+    links = find_links(facts, staff)
+    out = config.data_dir(args.dataset) / "evidence.json"
+    out.write_text(json.dumps({"facts": [asdict(f) for f in facts], "links": [asdict(l) for l in links]}, indent=2))
+
+    table = Table(title=f"{len(links)} supplier to employee links from {len(facts)} facts, saved to {out.name}")
+    for column in ("employee", "supplier", "how", "documents"):
+        table.add_column(column)
+    for l in links:
+        table.add_row(l.employee, l.supplier, l.how, "\n".join(l.document_ids))
+    console.print(table)
+
+
 def pbc(args):
     client = Client(args.dataset)
     resp = client.pbc(args.ids, reason=args.reason)
@@ -89,6 +106,7 @@ def main():
         sub = commands.add_parser(name, help=f"show {name} from free data")
         sub.add_argument("--limit", type=int, default=50)
         sub.set_defaults(run=fn)
+    commands.add_parser("evidence", help="link suppliers to employees from held documents").set_defaults(run=evidence)
     sub = commands.add_parser("pbc", help="request documents, METERED: 1 unit per ID")
     sub.add_argument("ids", nargs="+")
     sub.add_argument("--reason", default="")

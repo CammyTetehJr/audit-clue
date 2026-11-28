@@ -1,0 +1,108 @@
+"""Identity facts from held documents, and links that tie a supplier to an employee."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+
+from .documents import load_all
+
+
+@dataclass(frozen=True)
+class Fact:
+    document_id: str
+    subject: str
+    relation: str
+    value: str
+
+
+@dataclass(frozen=True)
+class Link:
+    employee: str
+    supplier: str
+    how: str
+    document_ids: tuple[str, ...]
+
+
+def registry_extract(doc):
+    entity = doc.value("Entity")
+    facts = [Fact(doc.document_id, entity, "address", doc.value("Registered address"))]
+    facts += [Fact(doc.document_id, entity, "owner", r["Name"]) for r in doc.table("Name", "Holding")]
+    facts += [Fact(doc.document_id, entity, "officer", r["Name"]) for r in doc.table("Name", "Role")]
+    return facts
+
+
+def vendor_master(doc):
+    return [
+        fact
+        for r in doc.table("Supplier ID", "Remittance account")
+        for fact in (Fact(doc.document_id, r["Name"], "remittance_account", r["Remittance account"]),
+                     Fact(doc.document_id, r["Name"], "address", r["Registered address"]))
+    ]
+
+
+def account_holder(doc):
+    holder = doc.value("Account holder") or doc.value("Payee name as keyed")
+    address = doc.value("Holder address") or doc.value("Address as keyed")
+    return [Fact(doc.document_id, doc.ref, "holder", holder), Fact(doc.document_id, doc.ref, "holder_address", address)]
+
+
+def personnel_file(doc):
+    name = doc.value("Employee")
+    facts = [Fact(doc.document_id, name, "home_address", doc.value("Home address")),
+             Fact(doc.document_id, name, "payroll_account", doc.value("Payroll account"))]
+    for contact in doc.table("Contact", "Relationship"):
+        facts.append(Fact(doc.document_id, name, "household", contact["Contact"]))
+        facts.append(Fact(doc.document_id, name, "home_address", contact["Address"]))
+    return facts
+
+
+EXTRACTORS = {
+    "registry_extract": registry_extract,
+    "vendor_master": vendor_master,
+    "account_holder": account_holder,
+    "payee_setup": account_holder,
+    "personnel_file": personnel_file,
+}
+
+
+def extract_facts(docs_dir):
+    facts = []
+    for doc in load_all(docs_dir):
+        extractor = EXTRACTORS.get(doc.doc_type)
+        if extractor:
+            facts += [f for f in extractor(doc) if f.subject and f.value and f.value not in ("-", "None recorded")]
+    return facts
+
+
+def find_links(facts, staff_names):
+    staff = {_key(name): name for name in staff_names}
+    index = defaultdict(list)
+    for f in facts:
+        index[f.relation, _key(f.value)].append(f)
+    holders = {_key(f.subject): f for f in facts if f.relation == "holder"}
+
+    links = set()
+
+    def add(employee, supplier, how, *evidence):
+        links.add(Link(employee, supplier, how, tuple(sorted({f.document_id for f in evidence}))))
+
+    for f in facts:
+        value = _key(f.value)
+        if f.relation in ("owner", "officer"):
+            if value in staff:
+                add(staff[value], f.subject, f"is {f.relation} of the supplier", f)
+            for h in index["household", value]:
+                add(h.subject, f.subject, f"household member {f.value} is {f.relation} of the supplier", f, h)
+        elif f.relation == "remittance_account":
+            holder = holders.get(value)
+            if holder and _key(holder.value) in staff:
+                add(staff[_key(holder.value)], f.subject, f"supplier is paid into {f.value}, held by the employee", f, holder)
+            for p in index["payroll_account", value]:
+                add(p.subject, f.subject, f"supplier is paid into the employee's payroll account {f.value}", f, p)
+        elif f.relation == "address":
+            for home in index["home_address", value]:
+                add(home.subject, f.subject, f"supplier address {f.value} is the employee's household address", f, home)
+    return sorted(links, key=lambda l: (l.employee, l.supplier))
+
+
+def _key(text):
+    return " ".join(text.lower().split())
