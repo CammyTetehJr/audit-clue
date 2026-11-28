@@ -39,10 +39,13 @@ def registry_extract(doc):
 
 
 def _registry_pdf(doc):
-    entity = re.search(PDF_FIELD.format("ENTITY"), doc.text).group(1).strip()
-    address = re.search(PDF_FIELD.format("REGISTERED ADDRESS"), doc.text).group(1).strip()
-    officers_section = doc.text.split("DIRECTORS AND OFFICERS", 1)[-1]
-    facts = [Fact(doc.document_id, entity, "address", address)]
+    entity = re.search(PDF_FIELD.format("ENTITY"), doc.text, re.I)
+    address = re.search(PDF_FIELD.format("REGISTERED ADDRESS"), doc.text, re.I)
+    if not entity:
+        return []
+    entity = entity.group(1).strip()
+    officers_section = re.split(r"(?:DIRECTORS|MANAGERS) AND OFFICERS|OFFICERS", doc.text, maxsplit=1, flags=re.I)[-1]
+    facts = [Fact(doc.document_id, entity, "address", address.group(1).strip())] if address else []
     facts += [Fact(doc.document_id, entity, "owner", name) for name in PDF_OWNER.findall(doc.text)]
     facts += [Fact(doc.document_id, entity, "officer", name) for name in PDF_OFFICER.findall(officers_section)]
     return facts

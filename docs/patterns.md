@@ -77,6 +77,20 @@ Probe: cite 4 payroll entries per 2025 hire against each payroll and HR person; 
 
 Probe: cite all of a claimant's claims; 24 of 79 matched.
 
+### Self-approved payments to a payee with no address (Clara N. Merwell, general ledger accountant)
+
+| Layer | Tell |
+|---|---|
+| Ledger (free) | wires she prepared and approved herself **outside** her period-end delegation windows (delegations register): exactly 5 small "Lorford Counsel monthly retainer" wires |
+| Journal voucher | approval route override, approval recorded by herself |
+| Payee setup and account holder | payee address "None recorded" |
+
+Kofi D. Mercombe does the same thing but holds a year-long written delegation, so he is the look-alike.
+
+### Cyrus C. Halworth, general ledger accountant
+
+Found by probing his non-self-approved wires (5 of 100 matched). The exact entries are not pinned down: insurance premiums and rent match their schedules, the relocation wire to Quinn D. Halworth went to an employee payroll account and Quinn is not in his household file.
+
 ### Finding them: rare correspondence
 
 `evidence.extract_messages` + `rare_messages` list messages whose wording (ids masked) appears at most 3 times. Generic workflow mail repeats; guilty phrasing does not.
@@ -95,6 +109,12 @@ Probe: cite all of a claimant's claims; 24 of 79 matched.
 | Requester says "delivered direct to site", stores says not booked | stores log exists for the order | goods receipt with stores log entry |
 | Late lease renewal at new rent | board minute and renewal agreement | lease LS-04R, rent schedule matches wires |
 | Owner surname matches an employee | names come from a small pool | none needed, ignore |
+
+## Supplier sweep (Practice, 228 suppliers, 1 unit each)
+
+- Five employees own or run a supplier (Havwood, Galdale, Quorport, Varpoint, Corbridge). None was a culprit: owning a supplier without ordering from it is a look-alike.
+- Suppliers incorporated in 2025 and onboarded the same year (Fenshire, Grencliff Thermal, Ulwell, Estshire) were clean for the person who onboarded them.
+- The sweep found no new culprit by itself; the last two came from self-approval outside delegation windows. On Final, prefer targeted requests.
 
 ## Reference facts
 
