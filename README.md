@@ -42,6 +42,18 @@ auditclue accuse                  # dry run; add --submit to send
 On Practice, `cases` rebuilds 5 of the 6 culprits from held documents with no false accusations.
 See `docs/patterns.md` for each scheme and its look-alikes.
 
+## Workbench UI
+
+```bash
+.venv/bin/uvicorn auditclue.server:app --port 8000   # API: runs, SSE events, cases, documents, accusations
+cd web && npm install && npm run dev                  # UI on http://localhost:5173
+```
+
+- **Investigation**: start a run with a unit budget (0 rebuilds from held documents) and watch it live, or replay a recorded run at 5x to 200x for the demo.
+- **Cases**: proof checklist per scheme with tick marks, each element linked to the document that proves it; ledger entries; why the other people on those entries are not responsible; review, then submit the accusation.
+- **People** and **Cleared**: everyone a lead named, and every look-alike with the evidence that cleared it.
+- Narration uses Gemini when `GEMINI_API_KEY` is set in `.env` (model from `GEMINI_MODEL`), plain templates otherwise. It only restates facts and cites document IDs.
+
 ## Other commands
 
 | command | cost | what it does |

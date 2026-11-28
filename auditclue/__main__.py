@@ -9,6 +9,7 @@ from . import cases, checks, config, data
 from .api import Client
 from .detectors import run_all
 from .planner import plan
+from .run import standard_cost
 
 console = Console(width=200)
 
@@ -20,10 +21,6 @@ def _table(title, columns, rows):
     for row in rows:
         table.add_row(*[str(v) for v in row])
     console.print(table)
-
-
-def _standard_cost(con):
-    return {item: float(cost) for item, cost in con.execute("SELECT item, standard_cost FROM rec_item_master_list").fetchall()}
 
 
 def _plan(args):
@@ -64,7 +61,7 @@ def investigate(args):
 def _cases(args):
     con = data.connect(args.dataset)
     docs_dir = config.data_dir(args.dataset) / "docs"
-    return cases.build(con, run_all(con), checks.run_all(docs_dir, _standard_cost(con)), docs_dir)
+    return cases.build(con, run_all(con), checks.run_all(docs_dir, standard_cost(con)), docs_dir)
 
 
 def show_cases(args):
