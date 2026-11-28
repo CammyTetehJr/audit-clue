@@ -40,7 +40,7 @@ Switch to the main case on Sunday with `--dataset final` or `AUDIT_CLUE_DATASET=
 
 - Every PBC response is cached in `data/<dataset>/pbc/`. Re-requesting an ID raises an error, because repeats are charged again.
 - Every paid request is logged with its reason in `data/<dataset>/spend.jsonl`.
-- `Client.accuse` refuses to submit documents we do not hold and checks the reasoning length.
+- `Client.accuse` refuses to cite documents we do not hold.
 - `data/` and `.env` are gitignored. The token never goes in the repo.
 
 ## Layout
