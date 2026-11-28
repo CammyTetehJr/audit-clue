@@ -1,5 +1,6 @@
 """Identity facts from held documents, and links that tie a supplier to an employee."""
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -22,11 +23,28 @@ class Link:
     document_ids: tuple[str, ...]
 
 
+PDF_OWNER = re.compile(r"^(.+?) \d+ percent ", re.M)
+PDF_OFFICER = re.compile(r"^(.+?) (?:director|manager|secretary|officer)\b", re.M)
+PDF_FIELD = r"{}\s*\n?\s*(.+)"
+
+
 def registry_extract(doc):
+    if doc.path.suffix == ".pdf":
+        return _registry_pdf(doc)
     entity = doc.value("Entity")
     facts = [Fact(doc.document_id, entity, "address", doc.value("Registered address"))]
     facts += [Fact(doc.document_id, entity, "owner", r["Name"]) for r in doc.table("Name", "Holding")]
     facts += [Fact(doc.document_id, entity, "officer", r["Name"]) for r in doc.table("Name", "Role")]
+    return facts
+
+
+def _registry_pdf(doc):
+    entity = re.search(PDF_FIELD.format("ENTITY"), doc.text).group(1).strip()
+    address = re.search(PDF_FIELD.format("REGISTERED ADDRESS"), doc.text).group(1).strip()
+    officers_section = doc.text.split("DIRECTORS AND OFFICERS", 1)[-1]
+    facts = [Fact(doc.document_id, entity, "address", address)]
+    facts += [Fact(doc.document_id, entity, "owner", name) for name in PDF_OWNER.findall(doc.text)]
+    facts += [Fact(doc.document_id, entity, "officer", name) for name in PDF_OFFICER.findall(officers_section)]
     return facts
 
 

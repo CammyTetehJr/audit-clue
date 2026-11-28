@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
 
+from pypdf import PdfReader
+
 SKIPPED_TAGS = {"style", "script", "head", "svg"}
 BLOCK_TAGS = {"p", "div", "tr", "li", "h1", "h2", "h3", "h4", "br", "table", "section"}
 PUNCTUATION_ONLY = re.compile(r"^[.:\s]+$")
@@ -20,6 +22,7 @@ class Document:
     path: Path
     cells: list[str] = field(default_factory=list)
     rows: list[list[str]] = field(default_factory=list)
+    text: str = ""
 
     def value(self, label):
         # Value printed right after a label, e.g. "Home address" -> "8391 Foundry Avenue; Marlow Heights".
@@ -88,9 +91,14 @@ def load(path):
         parser = _Extractor()
         parser.feed(path.read_text(errors="replace"))
         doc.cells, doc.rows = parser.cells, parser.rows
+        doc.text = "\n".join(doc.cells)
     elif match["ext"] == "csv":
         doc.rows = [r for r in csv.reader(path.read_text(errors="replace").splitlines()) if r]
         doc.cells = [c for r in doc.rows for c in r]
+        doc.text = path.read_text(errors="replace")
+    elif match["ext"] == "pdf":
+        doc.text = "\n".join(page.extract_text() or "" for page in PdfReader(path).pages)
+        doc.cells = [line.strip() for line in doc.text.splitlines() if line.strip()]
     return doc
 
 
@@ -109,6 +117,5 @@ def read_text(path):
     path = Path(path)
     if path.suffix == ".html":
         return html_to_text(path.read_text(errors="replace"))
-    if path.suffix in (".csv", ".txt"):
-        return path.read_text(errors="replace")
-    return f"[{path.suffix} not extracted yet: {path.name}]"
+    doc = load(path)
+    return doc.text if doc and doc.text else f"[{path.suffix} not extracted yet: {path.name}]"
