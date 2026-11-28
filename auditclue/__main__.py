@@ -5,7 +5,7 @@ from dataclasses import asdict
 from rich.console import Console
 from rich.table import Table
 
-from . import cases, checks, config, data
+from . import cases, checks, config, data, risk
 from .api import Client
 from .detectors import run_all
 from .planner import plan
@@ -42,6 +42,15 @@ def detect(args):
     leads = run_all(data.connect(args.dataset))
     _table(f"{len(leads)} leads (free)", ("score", "scheme", "entries", "request", "why"),
            [(f"{l.score:.1f}", l.scheme, len(l.entries), ",".join(l.request), l.why) for l in leads])
+
+
+def show_risk(args):
+    con = data.connect(args.dataset)
+    names = dict(con.execute("SELECT person_id, name FROM staff").fetchall())
+    flags = checks.run_all(config.data_dir(args.dataset) / "docs", standard_cost(con))
+    ranked = risk.rank(run_all(con), flags)[:args.top]
+    _table("People by independent tells (a review order, not a verdict)", ("person", "ledger", "documents", "score"),
+           [(f"{names.get(r.person_id, '')} ({r.person_id})", ", ".join(r.schemes), ", ".join(r.checks), f"{r.score:.1f}") for r in ranked])
 
 
 def show_plan(args):
@@ -120,6 +129,9 @@ def main():
         sub.add_argument("--budget", type=int, default=20)
         sub.set_defaults(run=fn)
     commands.add_parser("cases", help="build cases from held documents (free)").set_defaults(run=show_cases)
+    ranking = commands.add_parser("risk", help="people ranked by independent ledger and document tells (free)")
+    ranking.add_argument("--top", type=int, default=25)
+    ranking.set_defaults(run=show_risk)
     sub = commands.add_parser("accuse", help="accuse every case, dry run unless --submit")
     sub.add_argument("--submit", action="store_true")
     sub.set_defaults(run=accuse)
