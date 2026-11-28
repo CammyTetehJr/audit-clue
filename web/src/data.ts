@@ -52,6 +52,13 @@ export function fetchCached<T>(key: string, fetcher: () => Promise<T>): Promise<
   return promise;
 }
 
+// Store data we already have (e.g. a live run's streamed events) so the next read is instant.
+export function prime<T>(key: string, data: T) {
+  entries.set(key, { data });
+  persist();
+  notify(key);
+}
+
 export function prefetch<T>(key: string, fetcher: () => Promise<T>) {
   if (!entries.get(key)?.data) fetchCached(key, fetcher).catch(() => undefined);
 }

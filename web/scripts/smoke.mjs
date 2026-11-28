@@ -77,6 +77,15 @@ await clickText(".group > button", "Leads from the ledger");
 await sleep(300);
 check("activity group expands", (await page.$$(".group-items .activity")).length > 5);
 
+// Switching to another finished run shows it complete in the first frame, never an empty one
+const runItems = await page.$$(".master-item");
+if (runItems.length > 1) {
+  await runItems[1].click();
+  const firstFrame = await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() =>
+    resolve([...document.querySelectorAll(".step strong")].map((x) => x.textContent).join("/")))));
+  check("switching runs renders complete at once", !/^(0\/)*0$/.test(firstFrame), firstFrame);
+}
+
 // Start-run modal opens and cancels without starting
 await clickText(".page-head .btn", "Start a run");
 await sleep(300);

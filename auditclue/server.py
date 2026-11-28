@@ -337,8 +337,18 @@ def list_runs():
         started = events[0] if events else {}
         out.append({"run_id": path.stem, "events": len(events), "budget": started.get("budget"),
                     "started": started.get("at"), "finished": bool(finished), "closed": is_closed(path),
+                    "summarised": path.with_suffix(".summary.json").exists(),
                     "cases": finished and finished["cases"], "cleared": finished and finished["cleared"]})
     return out
+
+
+@app.get("/api/runs/{run_id}/log")
+def run_log(run_id: str):
+    # The whole log in one response; closed runs never change, so the UI caches it.
+    path = runs_dir(DATASET) / f"{run_id}.jsonl"
+    if not path.exists():
+        raise HTTPException(404, "No such run")
+    return read_events(path)
 
 
 @app.get("/api/runs/{run_id}/events")

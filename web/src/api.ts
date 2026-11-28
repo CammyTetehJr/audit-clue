@@ -50,7 +50,7 @@ export type CaseDetail = {
 export type AccusationBody = { name: string; employee_id: string; transaction_ids: string[]; document_ids: string[]; reasoning: string };
 export type Clearance = { subject: string; reason: string };
 export type Narrative = { text: string; source: string; labels?: Record<string, string>; pending?: boolean };
-export type Run = { run_id: string; events: number; budget: number | null; started: string | null; finished: boolean; closed: boolean; cases: number | null; cleared: number | null };
+export type Run = { run_id: string; events: number; budget: number | null; started: string | null; finished: boolean; closed: boolean; summarised: boolean; cases: number | null; cleared: number | null };
 export type RunEvent = { seq: number; at: string; kind: string; [key: string]: unknown };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -72,6 +72,7 @@ export const api = {
   documentMeta: (id: string) => request<DocumentMeta>(`/api/documents/${id}/meta`),
   runs: () => request<Run[]>("/api/runs"),
   runSummary: (id: string) => request<Narrative>(`/api/runs/${id}/summary`),
+  runLog: (id: string) => request<RunEvent[]>(`/api/runs/${id}/log`),
   startRun: (budget: number) => request<{ run_id: string }>("/api/runs", { method: "POST", body: JSON.stringify({ budget }) }),
   reviewAccusation: (person_id: string, scheme: string, reasoning: string) =>
     request<{ body: AccusationBody }>("/api/accuse", { method: "POST", body: JSON.stringify({ person_id, scheme, reasoning, submit: false }) }),
