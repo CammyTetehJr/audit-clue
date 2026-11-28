@@ -44,14 +44,20 @@ See `docs/patterns.md` for each scheme and its look-alikes.
 
 ## Workbench UI
 
+Production (one server, built assets, what the demo should use):
+
 ```bash
-.venv/bin/uvicorn auditclue.server:app --port 8000   # API: runs, SSE events, cases, documents, accusations
-cd web && npm install && npm run dev                  # UI on http://localhost:5173
+cd web && npm install && npm run build && cd ..
+.venv/bin/uvicorn auditclue.server:app --port 8000   # UI and API on http://localhost:8000
 ```
 
-- **Investigation**: start a run with a unit budget (0 rebuilds from held documents) and watch it live, or replay a recorded run at 5x to 200x for the demo.
-- **Cases**: proof checklist per scheme with tick marks, each element linked to the document that proves it; ledger entries; why the other people on those entries are not responsible; review, then submit the accusation.
-- **People** and **Cleared**: everyone a lead named, and every look-alike with the evidence that cleared it.
+Development (hot reload): run the same uvicorn command, then `cd web && npm run dev` and open http://localhost:5173.
+
+- **Overview**: cases waiting for review, the latest run's narrated summary, engagement figures.
+- **Cases**: list and case side by side (`j`/`k` to move). Tabs for summary with proof, ledger entries, people involved and the accusation (review what will be sent, then confirm). Documents open in a drawer (`Esc` closes).
+- **Runs**: start a run with a unit budget (0 rebuilds from held documents), follow it live or replay it at 5x or 25x; outcome first, activity grouped by stage.
+- **People**: everyone a lead named, filtered by case, lead or cleared, with the reason each look-alike was cleared.
+- `cd web && npm run smoke` (add `BASE_URL=http://localhost:8000` for the production build) clicks through every screen in Chrome and fails on any layout shift above 0.05 on load or refresh. It never submits an accusation.
 - Narration uses Gemini when `GEMINI_API_KEY` is set in `.env` (model from `GEMINI_MODEL`), plain templates otherwise. It only restates facts and cites document IDs.
 
 ## Other commands

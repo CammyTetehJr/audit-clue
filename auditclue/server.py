@@ -1,8 +1,9 @@
 """HTTP API for the investigation UI. Run with: uvicorn auditclue.server:app --reload"""
 
 import json
-import mimetypes
 import logging
+import mimetypes
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -11,6 +12,7 @@ from dataclasses import asdict
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import cases, checks, config, data, narrate, proof
@@ -18,9 +20,12 @@ from .api import ApiError, Client
 from .detectors import run_all
 from .documents import FILENAME, load
 from .events import Recorder, read_events, runs_dir, tail
-from .run import run_pipeline, standard_cost
+from .run import CASE_CHECKS, run_pipeline, standard_cost
 
 DATASET = config.DATASET
+WEB_DIST = config.ROOT / "web" / "dist"
+DOC_ID = re.compile(r"doc-[0-9a-f]+")
+USAGE_TTL = 30
 log = logging.getLogger("auditclue")
 
 
@@ -40,6 +45,7 @@ class State:
         self.lock = threading.Lock()
         self.running = None
         self.summaries = {}
+        self.accused = {}
         self.refresh()
 
     def refresh(self):
@@ -52,6 +58,15 @@ class State:
             self.leads, self.flags, self.cases, self.cleared = leads, flags, found, cleared
             self.documents = {m["document_id"]: p for p in docs_dir.iterdir() if (m := FILENAME.match(p.name))}
             self.summaries = {}
+        self.refresh_accusations()
+
+    def refresh_accusations(self):
+        try:
+            standing = Client(DATASET).accusations()["accusations"]
+        except Exception:  # offline or token expired: keep what we knew
+            return
+        # Several accusations per person are possible on Practice; a correct one wins over earlier attempts.
+        self.accused = {a["name"]: a for a in sorted(standing, key=lambda a: (a.get("correct") is True, a["inserted_at"]))}
 
 
 state = State()
@@ -107,14 +122,40 @@ def _why_not_them(con, case):
                        "no document ties them to the scheme"} for pid, role, n in rows]
 
 
+_usage = {"value": None, "at": 0.0}
+
+
+def _cached_usage():
+    # The usage call goes to the remote API, so reuse it for a short while.
+    if time.time() - _usage["at"] > USAGE_TTL:
+        try:
+            _usage["value"] = Client(DATASET).usage()
+        except Exception:  # missing or expired token: the UI still works offline
+            pass
+        _usage["at"] = time.time()
+    return _usage["value"]
+
+
+def labels(ids):
+    # Readable document names from file names, e.g. doc-1 -> "Goods receipt 12132".
+    out = {}
+    for document_id in dict.fromkeys(ids):
+        path = state.documents.get(document_id)
+        match = FILENAME.match(path.name) if path else None
+        if match:
+            out[document_id] = f"{match['doc_type'].replace('_', ' ').capitalize()} {match['ref']}"
+    return out
+
+
+def _with_labels(narrative):
+    return {**narrative, "labels": labels(DOC_ID.findall(narrative["text"]))}
+
+
 @app.get("/api/overview")
 def overview():
-    try:
-        usage = Client(DATASET).usage()
-    except (ApiError, Exception):  # the token may be missing or expired; the UI still works offline
-        usage = None
+    usage = _cached_usage()
     runs = sorted(runs_dir(DATASET).glob("*.jsonl"))
-    return {"dataset": DATASET, "usage": usage, "leads": len(state.leads), "flags": len(state.flags),
+    return {"dataset": DATASET, "usage": usage, "leads": len(state.leads), "flags": sum(f.check in CASE_CHECKS for f in state.flags),
             "cases": len(state.cases), "cleared": len(state.cleared), "documents": len(state.documents),
             "running": state.running, "latest_run": runs[-1].stem if runs else None,
             "narration": config.GEMINI_MODEL if config.GEMINI_API_KEY else "templates"}
@@ -148,7 +189,12 @@ def people():
 
 @app.get("/api/cases")
 def list_cases():
-    return [{**asdict(c), "checklist": proof.checklist(asdict(c), _case_flags(c))} for c in state.cases]
+    return [{**asdict(c), "checklist": proof.checklist(asdict(c), _case_flags(c)), "accusation": _accusation(c)} for c in state.cases]
+
+
+def _accusation(case):
+    a = state.accused.get(case.name)
+    return {"id": a["accusation_id"], "at": a["inserted_at"], "correct": a.get("correct")} if a else None
 
 
 @app.get("/api/cases/{person_id}/{scheme}")
@@ -162,7 +208,8 @@ def case_detail(person_id: str, scheme: str):
     return {"case": asdict(case), "person": _staff(con, {person_id}).get(person_id), "reasoning": case.reasoning(),
             "checklist": proof.checklist(asdict(case), flags), "flags": flags, "documents": documents,
             "ledger": [dict(zip(("entry", "date", "source", "memo", "amount", "preparer", "approver"), r)) for r in ledger],
-            "why_not_them": _why_not_them(con, case)}
+            "why_not_them": _why_not_them(con, case), "accusation": _accusation(case),
+            "document_labels": labels(case.document_ids + [d for item in proof.checklist(asdict(case), flags) for d in item["evidence"]])}
 
 
 @app.get("/api/cases/{person_id}/{scheme}/summary")
@@ -171,7 +218,7 @@ def case_summary(person_id: str, scheme: str):
     if key not in state.summaries:
         detail = case_detail(person_id, scheme)
         state.summaries[key] = narrate.case_summary(detail["case"], detail["checklist"], detail["why_not_them"])
-    return state.summaries[key]
+    return _with_labels(state.summaries[key])
 
 
 @app.get("/api/cleared")
@@ -264,11 +311,11 @@ def run_summary(run_id: str):
     if not path.exists():
         raise HTTPException(404, "No such run")
     if cached.exists():
-        return json.loads(cached.read_text())
+        return _with_labels(json.loads(cached.read_text()))
     summary = narrate.run_summary(read_events(path))
     if not summary["source"].startswith("template"):  # cache only real narration
         cached.write_text(json.dumps(summary))
-    return summary
+    return _with_labels(summary)
 
 
 class AccuseRequest(BaseModel):
@@ -288,6 +335,29 @@ def accuse(req: AccuseRequest):
     if not req.submit:
         return {"dry_run": True, "body": body}
     try:
-        return {"dry_run": False, "response": Client(DATASET).accuse(**body)}
+        response = Client(DATASET).accuse(**body)
+        state.refresh_accusations()
+        return {"dry_run": False, "response": response}
     except ApiError as e:
         raise HTTPException(400, str(e))
+
+
+class _ImmutableAssets(StaticFiles):
+    # Built assets carry a content hash in their name, so browsers may keep them for a year.
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
+if (WEB_DIST / "index.html").exists():
+    app.mount("/assets", _ImmutableAssets(directory=WEB_DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404, "Not found")
+        file = (WEB_DIST / path).resolve()
+        if path and file.is_file() and WEB_DIST.resolve() in file.parents:
+            return FileResponse(file)
+        return FileResponse(WEB_DIST / "index.html", headers={"Cache-Control": "no-cache"})

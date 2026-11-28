@@ -14,8 +14,8 @@ export type Overview = {
 };
 
 export type Person = { person_id: string; name: string; title: string; employee_no?: string; status: "case" | "lead" | "cleared"; schemes: string[] };
-
 export type ChecklistItem = { label: string; met: boolean; evidence: string[]; entries: string[] };
+export type Accusation = { id: string; at: string; correct: boolean | null } | null;
 
 export type Case = {
   person_id: string;
@@ -25,26 +25,28 @@ export type Case = {
   document_ids: string[];
   reasons: string[];
   checklist: ChecklistItem[];
+  accusation: Accusation;
 };
 
 export type DocumentMeta = { document_id: string; type: string; ref: string; format: string; filename: string; text: string };
-
 export type LedgerRow = { entry: string; date: string; source: string; memo: string; amount: number; preparer: string; approver: string | null };
-
 export type Bystander = { person_id: string; name: string; title: string; role: string; entries: number; reason: string };
 
 export type CaseDetail = {
-  case: Omit<Case, "checklist">;
+  case: Omit<Case, "checklist" | "accusation">;
   person: { name: string; title: string; employee_no: string } | null;
   reasoning: string;
   checklist: ChecklistItem[];
   documents: DocumentMeta[];
   ledger: LedgerRow[];
   why_not_them: Bystander[];
+  accusation: Accusation;
+  document_labels: Record<string, string>;
 };
 
+export type AccusationBody = { name: string; employee_id: string; transaction_ids: string[]; document_ids: string[]; reasoning: string };
 export type Clearance = { subject: string; reason: string };
-export type Narrative = { text: string; source: string };
+export type Narrative = { text: string; source: string; labels?: Record<string, string> };
 export type Run = { run_id: string; events: number; budget: number | null; started: string | null; finished: boolean; cases: number | null; cleared: number | null };
 export type RunEvent = { seq: number; at: string; kind: string; [key: string]: unknown };
 
@@ -52,7 +54,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { headers: { "content-type": "application/json" }, ...init });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail ?? `${res.status} ${res.statusText}`);
+    throw new Error(body.detail ?? `The server answered ${res.status} ${res.statusText}`);
   }
   return res.json();
 }
@@ -68,8 +70,10 @@ export const api = {
   runs: () => request<Run[]>("/api/runs"),
   runSummary: (id: string) => request<Narrative>(`/api/runs/${id}/summary`),
   startRun: (budget: number) => request<{ run_id: string }>("/api/runs", { method: "POST", body: JSON.stringify({ budget }) }),
-  accuse: (body: { person_id: string; scheme: string; reasoning: string; submit: boolean }) =>
-    request<{ dry_run: boolean; body?: unknown; response?: unknown }>("/api/accuse", { method: "POST", body: JSON.stringify(body) }),
+  reviewAccusation: (person_id: string, scheme: string, reasoning: string) =>
+    request<{ body: AccusationBody }>("/api/accuse", { method: "POST", body: JSON.stringify({ person_id, scheme, reasoning, submit: false }) }),
+  submitAccusation: (person_id: string, scheme: string, reasoning: string) =>
+    request<{ response: Record<string, unknown> }>("/api/accuse", { method: "POST", body: JSON.stringify({ person_id, scheme, reasoning, submit: true }) }),
 };
 
 export const schemeName: Record<string, string> = {
@@ -82,3 +86,27 @@ export const schemeName: Record<string, string> = {
   fake_deliveries: "Deliveries that never arrived",
   paid_twice: "Invoice paid twice",
 };
+
+export const checkName: Record<string, string> = {
+  paid_to_other_holder: "Paid into another holder's account",
+  salary_to_other_holder: "Salary paid into another holder's account",
+  claim_exceeds_receipts: "Claim exceeds its receipts",
+  self_accepted_goods: "Goods accepted by the person who ordered them",
+  payee_without_address: "Payee with no address on file",
+  record_created: "Employee record created",
+  bank_detail_change: "Bank details changed",
+};
+
+export const sentence = (snake: string) => snake.charAt(0).toUpperCase() + snake.slice(1).replace(/_/g, " ");
+
+export const formatDate = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+
+export const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function caseStatus(c: { checklist: ChecklistItem[]; accusation: Accusation }) {
+  if (c.accusation?.correct === true) return { label: "Accused, confirmed", tone: "success" };
+  if (c.accusation) return { label: "Accused", tone: "accent" };
+  if (c.checklist.every((i) => i.met)) return { label: "Ready to accuse", tone: "warning" };
+  return { label: "Needs evidence", tone: "" };
+}
