@@ -114,3 +114,27 @@ def test_redirected_payment_is_a_case_with_the_override(book, docs):
     found, _ = build(book, docs.folder)
     assert [(c.person_id, c.scheme) for c in found] == [("p-00950", "supplier_payments_redirected")]
     assert any("overrode the duplicate check" in r for r in found[0].reasons)
+
+
+def spouse_of_manager(docs, instructed):
+    docs("personnel_file", "p-00960", labels(Employee="Mara V. Quill", **{"Person ID": "p-00960", "Home address": "8 Mill Row; Dunmore"})
+         + table(["Contact", "Relationship", "Address"], ["Rhea P. Collet", "spouse", "8 Mill Row; Dunmore"]))
+    if instructed:
+        docs("entry_correspondence", "901", labels(**{"Messages found": 1}) + "<p>From:</p><p>Mara V. Quill (p-00960)</p><p>Sent:</p>"
+             "<p>2025-10-01 09:00</p><p>To:</p><p>Lior B. Haskett (p-00950)</p><p>Subject:</p><p>Reissued invoice</p>"
+             "<p>Please pay it to the account details I forwarded rather than the master record.</p>")
+
+
+def test_redirect_to_a_managers_spouse_on_her_instruction_is_her_case(book, docs):
+    redirect(docs, "901", "Rhea P. Collet")
+    spouse_of_manager(docs, instructed=True)
+    found, cleared = build(book, docs.folder)
+    assert [(c.person_id, c.scheme) for c in found] == [("p-00960", "supplier_payments_redirected")]
+    assert [c.subject for c in cleared] == ["p-00950"]  # the clerk acted on her written instruction
+
+
+def test_redirect_to_a_relative_without_an_instruction_stays_with_the_clerk(book, docs):
+    redirect(docs, "901", "Rhea P. Collet")
+    spouse_of_manager(docs, instructed=False)
+    found, _ = build(book, docs.folder)
+    assert [(c.person_id, c.scheme) for c in found] == [("p-00950", "supplier_payments_redirected")]

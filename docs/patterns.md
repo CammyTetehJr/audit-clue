@@ -230,3 +230,6 @@ confirmed after the fact by the approver, is the look-alike for self-approval.
   case even when the customer paid: the customer is theirs to steer. A paying customer with no such link is cleared.
 - Payments: a bank account changed on the supplier payment itself (change history field bank_ref) to an account set up
   for someone other than the supplier, with no change notice from the supplier, alongside an overridden duplicate check.
+- Payments: when a redirected payment lands with a relative of another employee who told the clerk in writing to use
+  "the account details I forwarded", the case is that employee's; the clerk who acted on it is cleared (the stock-count
+  pattern again: whoever sends the figures or details is the culprit, whoever types them in is not).
