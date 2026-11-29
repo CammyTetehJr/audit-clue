@@ -116,6 +116,8 @@ export const checkName: Record<string, string> = {
   released_without_shipment: "Released for billing with nothing shipped",
   count_amended_on_instruction: "Count changed to figures someone else sent",
   incentive_plan: "Bonus paid on the figure",
+  document_unread: "Documents no check reads",
+  document_shape_changed: "A field the checks rely on is missing",
 };
 
 export const sentence = (snake: string) => snake.charAt(0).toUpperCase() + snake.slice(1).replace(/_/g, " ");
