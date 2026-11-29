@@ -74,6 +74,9 @@ The workbench has five screens:
   The answer shows the rows, the query itself, and ClickHouse's own timing: on the 1,077,766-line Final ledger,
   most questions read the full ledger in 10 to 300 ms.
 
+It is keyboard-first: `⌘K` (or `Ctrl+K`) opens a command menu to jump to any case, person or screen, start a run,
+or type a question for Ask the ledger; `G` then `O`, `C`, `R`, `P` or `A` switches screens, and `j`/`k` moves between cases.
+
 Case and run summaries are written by Gemini, restate only recorded facts, and cite the document behind each one.
 Configuration, the command line and operations are in [docs/operations.md](docs/operations.md).
 

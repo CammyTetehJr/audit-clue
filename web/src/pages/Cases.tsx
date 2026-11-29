@@ -5,6 +5,7 @@ import { AccusationBody, api, CaseDetail, caseStatus, formatDate, money, Narrati
 import { useOverview } from "../App";
 import { DocumentLink } from "../components/documents";
 import { Narration } from "../components/Narration";
+import { StatusIcon } from "../components/StatusIcon";
 import { Modal, Skeleton, Spinner, Status, Tabs, useToast } from "../components/ui";
 import { invalidate } from "../data";
 import { prefetchCase, useCase, useCases, useCaseSummary, useRefreshWhilePending } from "../hooks";
@@ -13,15 +14,8 @@ type Tab = "summary" | "ledger" | "people" | "accusation";
 
 function SummaryTab({ detail, summary }: { detail: CaseDetail; summary: Narrative | null }) {
   const docType = detail.document_labels;
-  const total = detail.ledger.reduce((sum, r) => sum + r.amount, 0);
   return (
     <div className="stack" style={{ ["--gap" as string]: "24px" }}>
-      <div className="facts">
-        <div className="fact"><span>Scheme</span><strong>{schemeName[detail.case.scheme] ?? detail.case.scheme}</strong></div>
-        <div className="fact"><span>Entries cited</span><strong>{detail.case.entries.length}</strong></div>
-        <div className="fact"><span>Value of entries</span><strong>USD {money(total)}</strong></div>
-        <div className="fact"><span>Documents cited</span><strong>{detail.case.document_ids.length}</strong></div>
-      </div>
       <section>
         <h2 style={{ marginBottom: 8 }}>What the documents show</h2>
         <Narration narrative={summary} note="Written by {source} from the case facts only." />
@@ -187,32 +181,42 @@ function CaseView({ personId, scheme }: { personId: string; scheme: string }) {
   if (!detail && error) return <div className="page"><div className="notice danger">This case could not be opened. {error}</div></div>;
   if (!detail) return <div className="page"><Skeleton lines={8} /></div>;
   const status = caseStatus({ checklist: detail.checklist, accusation: detail.accusation });
+  const total = detail.ledger.reduce((sum, r) => sum + r.amount, 0);
 
   return (
-    <div className="page" style={{ gap: 20 }}>
-      <div className="page-head">
-        <div>
-          <h1>{detail.case.name}</h1>
-          <p>{detail.person?.title}, employee {detail.person?.employee_no}</p>
+    <div className="case-layout">
+      <div className="page" style={{ gap: 20 }}>
+        <div className="page-head">
+          <div>
+            <h1>{detail.case.name}</h1>
+            <p>{schemeName[detail.case.scheme] ?? detail.case.scheme}</p>
+          </div>
         </div>
-        <span className="spacer" />
-        <Status tone={status.tone}>{status.label}</Status>
-        {!detail.accusation ? <button className="btn primary" onClick={() => setTab("accusation")}>Prepare accusation</button> : null}
+        <Tabs<Tab>
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "summary", label: "Summary" },
+            { id: "ledger", label: "Ledger entries", count: detail.ledger.length },
+            { id: "people", label: "People involved", count: detail.why_not_them.length },
+            { id: "accusation", label: "Accusation" },
+          ]}
+        />
+        {tab === "summary" ? <SummaryTab detail={detail} summary={summary ?? null} /> : null}
+        {tab === "ledger" ? <LedgerTab detail={detail} /> : null}
+        {tab === "people" ? <PeopleTab detail={detail} /> : null}
+        {tab === "accusation" ? <AccusationTab detail={detail} onSubmitted={() => { invalidate("case"); invalidate("overview"); invalidate("people"); }} /> : null}
       </div>
-      <Tabs<Tab>
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { id: "summary", label: "Summary" },
-          { id: "ledger", label: "Ledger entries", count: detail.ledger.length },
-          { id: "people", label: "People involved", count: detail.why_not_them.length },
-          { id: "accusation", label: "Accusation" },
-        ]}
-      />
-      {tab === "summary" ? <SummaryTab detail={detail} summary={summary ?? null} /> : null}
-      {tab === "ledger" ? <LedgerTab detail={detail} /> : null}
-      {tab === "people" ? <PeopleTab detail={detail} /> : null}
-      {tab === "accusation" ? <AccusationTab detail={detail} onSubmitted={() => { invalidate("case"); invalidate("overview"); invalidate("people"); }} /> : null}
+      <aside className="properties" aria-label="Case properties">
+        <div className="property"><span>Status</span><strong className="row" style={{ ["--gap" as string]: "8px" }}><StatusIcon state={status.state} /> {status.label}</strong></div>
+        <div className="property"><span>Person</span><strong>{detail.case.name}</strong><small>{detail.person?.title}, employee {detail.person?.employee_no}</small></div>
+        <div className="property"><span>Scheme</span><strong>{schemeName[detail.case.scheme] ?? detail.case.scheme}</strong></div>
+        <div className="property"><span>Entries cited</span><strong>{detail.case.entries.length}</strong></div>
+        <div className="property"><span>Value of entries</span><strong>USD {money(total)}</strong></div>
+        <div className="property"><span>Documents cited</span><strong>{detail.case.document_ids.length}</strong></div>
+        <div className="property"><span>Accusation</span><strong>{detail.accusation ? `Sent ${formatDate(detail.accusation.at)}` : "Not sent"}</strong></div>
+        {!detail.accusation ? <button className="btn primary" onClick={() => setTab("accusation")}>Prepare accusation</button> : null}
+      </aside>
     </div>
   );
 }
@@ -263,10 +267,10 @@ export function Cases() {
               <a key={`${c.person_id}-${c.scheme}`} href={`/cases/${c.person_id}/${c.scheme}`}
                 onMouseEnter={() => prefetchCase(c.person_id, c.scheme)}
                 onClick={(e) => { e.preventDefault(); navigate(`/cases/${c.person_id}/${c.scheme}`); }}
-                className={`master-item ${current === c ? "on" : ""}`}>
-                <span>{c.name}</span>
+                className={`master-item with-icon ${current === c ? "on" : ""}`} title={status.label}>
+                <StatusIcon state={status.state} />
+                <span className="master-title">{c.name}</span>
                 <small>{schemeName[c.scheme] ?? c.scheme}</small>
-                <Status tone={status.tone}><small>{status.label}</small></Status>
               </a>
             );
           })}

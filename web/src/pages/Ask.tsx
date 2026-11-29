@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AskResult, api } from "../api";
 import { Spinner } from "../components/ui";
 
@@ -13,10 +14,18 @@ export function Ask() {
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<AskResult[]>([]);
   const [shown, setShown] = useState<AskResult | null>(null);
+  const [params] = useSearchParams();
+  const asked = useRef("");
 
   useEffect(() => {
     api.askExamples().then((r) => { setExamples(r.examples); setAvailable(r.available); }).catch(() => setAvailable(false));
   }, []);
+
+  // A question from the command menu (/ask?q=...) is asked straight away.
+  useEffect(() => {
+    const q = params.get("q") ?? "";
+    if (q && q !== asked.current) { asked.current = q; submit(q); }
+  }, [params]);
 
   async function submit(text: string, e?: FormEvent) {
     e?.preventDefault();
