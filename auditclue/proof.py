@@ -33,7 +33,7 @@ CHECKLISTS = {
     ],
     "sales_without_shipment": [
         ("Released goods for billing with nothing dispatched and no customer agreement", "released_without_shipment"),
-        ("Paid a bonus on the sales booked", "incentive_plan"),
+        ("The bonus cleared its target only through invoices credited back after the period", "bonus_met_on_credited_sales"),
         ("The sales entries", "ledger"),
     ],
     "services_capitalised": [

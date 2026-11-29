@@ -214,3 +214,15 @@ no receipts, so a travel allowance near the limit is the look-alike there. Stage
 same amount on one order) is the look-alike for invoices paid twice. An urgent self-approved wire to a real supplier,
 confirmed after the fact by the approver, is the look-alike for self-approval.
 - Correspondence on the Final labels every field (From:, Sent:, To:, Subject:); Practice printed "To: name" in one cell.
+
+## Main wave lessons (Final)
+
+- Services: a self-approved transfer the controller queried and the preparer reversed ("Reversal of GJ-..." in the
+  ledger) is a corrected mistake. The detector skips reversed transfers and the rule clears them.
+- Sales: a release without shipment is a case only when the bonus cleared its target through invoices credited back
+  after the period. Where nothing was credited and the customer paid, it is a customer bill and hold kept without the
+  signed agreement: a control gap, not a scheme.
+- Stock: units of measure corrected from boxes to pieces with the controller's written answer, third-party stock added
+  on a holder's confirmation, and recounts with a second counter are all look-alikes of an amended count.
+- Ghost employees can have more than one creator, so a second ghost lead is worth a unit until creators repeat.
+- A shared surname between a payee's owner and an employee is not a link: the personnel file's household decides.

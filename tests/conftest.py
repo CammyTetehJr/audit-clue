@@ -40,6 +40,12 @@ def book(fixture_dir):
             14206, aldwell, oakman, "FIXED ASSET 001 Property and equipment", "PROF FEES 001 Professional fees")
     e.entry("2025-03-28", "General", "Transfer to property and equipment - own labour warehouse racking 2025-Q1",
             28585, crommore, oakman, "FIXED ASSET 001 Property and equipment", "WAGES 001 Wages and salaries")
+    # A transfer reversed after the controller's query: a corrected mistake.
+    halden = e.person("p-00022", "Rosa T. Halden", "General ledger accountant")
+    ids["reversed_transfer"] = e.entry("2025-03-28", "General", "Transfer to property and equipment - Kelso Freight Co freight charges 2025-Q1",
+                                       9100, halden, oakman, "FIXED ASSET 001 Property and equipment", "FREIGHT 001 Freight")
+    e.entry("2025-04-14", "General", f"Reversal of {ids['reversed_transfer']} - Kelso Freight Co charges 2025-Q1",
+            9100, halden, oakman, "FREIGHT 001 Freight", "FIXED ASSET 001 Property and equipment")
 
     # Sales: keyed in Sales with no shipment, keyed by billing with no shipment, keyed in Sales and shipped.
     marlstead = e.person("p-00030", "Chloe A. Marlstead", "Account executive", "Sales")

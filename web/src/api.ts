@@ -116,6 +116,7 @@ export const checkName: Record<string, string> = {
   released_without_shipment: "Released for billing with nothing shipped",
   count_amended_on_instruction: "Count changed to figures someone else sent",
   incentive_plan: "Bonus paid on the figure",
+  bonus_met_on_credited_sales: "Bonus met only on sales later credited back",
   capitalised_without_request: "Carried to assets with no capital request",
   capitalised_with_request: "Carried to assets under a capital request",
   document_unread: "Documents no check reads",

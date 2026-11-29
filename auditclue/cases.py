@@ -54,7 +54,7 @@ def build(con, leads, flags, docs_dir):
              (_inflated_expenses, leads, by_check, entry_of, case, cases), (_self_approved_payments, leads, by_check, docs, case, cleared),
              (_fake_deliveries, by_check, docs, entry_of, case), (_payee_at_employee_home, con, by_check, docs, entry_of, case, cleared),
              (_sales_without_shipment, by_check, docs, entry_of, case, cleared), (_counts_amended, by_check, docs, entry_of, case, cleared),
-             (_services_capitalised, by_check, docs, entry_of, case, cleared)]
+             (_services_capitalised, con, by_check, docs, entry_of, case, cleared)]
     for rule, *args in rules:
         try:
             rule(*args)
@@ -211,9 +211,15 @@ def _motive(c, person, by_check):
 
 
 def _sales_without_shipment(by_check, docs, entry_of, case, cleared):
+    credited = {party_id(f.person): f for f in by_check["bonus_met_on_credited_sales"]}
     for flag in by_check["released_without_shipment"]:
         if "under a customer agreement" in flag.detail:
             cleared.append(Clearance(party_id(flag.person), f"{flag.detail}: POL-REV allows bill and hold under a signed agreement"))
+            continue
+        bonus = credited.get(party_id(flag.person))
+        if not bonus:
+            cleared.append(Clearance(party_id(flag.person), f"{flag.detail}, but none of it was credited back for a bonus to depend on: "
+                                                            "a customer bill and hold, held without the signed agreement POL-REV asks for"))
             continue
         c = case(flag.person, "sales_without_shipment")
         c.entries.append(entry_of(flag.ref))
@@ -221,7 +227,8 @@ def _sales_without_shipment(by_check, docs, entry_of, case, cleared):
             "dispatch_record", "entry_change_history", "entry_correspondence")) or (d.doc_type == "contract_file" and d.ref == flag.subject)]
         c.reasons.append(f"{flag.detail} (release record {flag.document_id}). POL-REV books goods on shipment and allows "
                          "bill and hold only under a signed customer agreement.")
-        _motive(c, flag.person, by_check)
+        c.document_ids.append(bonus.document_id)
+        c.reasons.append(f"The bonus depended on it: {bonus.detail} ({bonus.document_id}).")
 
 
 def _counts_amended(by_check, docs, entry_of, case, cleared):
@@ -241,12 +248,17 @@ def _counts_amended(by_check, docs, entry_of, case, cleared):
         cleared.append(Clearance(party_id(counter), f"entered the amended counts for {entry} on figures {person} sent"))
 
 
-def _services_capitalised(by_check, docs, entry_of, case, cleared):
+def _services_capitalised(con, by_check, docs, entry_of, case, cleared):
     for f in by_check["capitalised_with_request"]:
         cleared.append(Clearance(party_id(f.person), f"{entry_of(f.ref)}: {f.detail}, as POL-CAP allows"))
     for f in by_check["capitalised_without_request"]:
         if f.subject != f.person and "override" not in f.detail:
             continue  # another person approved it; the breach is theirs to explain, not proof against the preparer
+        entry = entry_of(f.ref)
+        reversal = con.execute("SELECT entry, date FROM entries WHERE memo LIKE ?", [f"Reversal of {entry}%"]).fetchone()
+        if reversal:
+            cleared.append(Clearance(party_id(f.person), f"{entry}: {f.detail}, reversed by {reversal[0]} on {reversal[1]}"))
+            continue
         c = case(f.person, "services_capitalised")
         c.entries.append(entry_of(f.ref))
         c.document_ids += [f.document_id] + [d.document_id for d in docs if d.ref == f.ref and d.doc_type in ("entry_change_history", "entry_correspondence")]

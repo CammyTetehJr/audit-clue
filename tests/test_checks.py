@@ -207,3 +207,25 @@ def test_transfer_under_a_capital_request_is_marked(docs):
     transfer(docs, "802", "Ines B. Corrow (p-00900)", "Owen R. Halsey (p-00901)", "workflow", "Capital request CX-1 (press line): installation")
     [flag] = checks.capitalised_without_request(docs.load())
     assert flag.check == "capitalised_with_request" and "CX-1" in flag.detail
+
+
+def incentive(docs, booked, credited, target="1000000.00"):
+    docs("incentive_statement", "p-00410", "Employee,Iris M. Penhale\nPerson ID,p-00410\n\n"
+         "Period,Prior year booked,Target,Booked,Payout,Paid in,Credited after the period\n"
+         f"2025-Q4,900000.00,{target},{booked},40000.00,2026-01,{credited}\n", ext="csv")
+
+
+def test_bonus_met_only_on_sales_credited_back(docs):
+    incentive(docs, "1050000.00", "120000.00")
+    [flag] = checks.bonus_met_on_credited_sales(docs.load())
+    assert flag.person == "Iris M. Penhale (p-00410)" and "below target" in flag.detail
+
+
+def test_bonus_still_met_after_credits_is_not_flagged(docs):
+    incentive(docs, "1300000.00", "120000.00")
+    assert checks.bonus_met_on_credited_sales(docs.load()) == []
+
+
+def test_nothing_credited_back_is_not_flagged(docs):
+    incentive(docs, "1050000.00", "0.00")
+    assert checks.bonus_met_on_credited_sales(docs.load()) == []
