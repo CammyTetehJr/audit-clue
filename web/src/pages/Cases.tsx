@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router";
 import { AccusationBody, api, CaseDetail, caseStatus, formatDate, money, Narrative, schemeName, sentence } from "../api";
 import { useOverview } from "../App";
 import { DocumentLink } from "../components/documents";

@@ -1,6 +1,6 @@
 import { FolderSearch, LayoutDashboard, MessageSquareText, Play, PlayCircle, User, Users } from "lucide-react";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { caseStatus, schemeName } from "../api";
 import { useCases, usePeople } from "../hooks";
 import { StartRunModal } from "./StartRun";

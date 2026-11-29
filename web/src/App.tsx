@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes } from "react-router";
 import { Overview, sentence } from "./api";
 import { CommandMenu, SCREENS, useGlobalKeys } from "./components/CommandMenu";
 import { RunIndicator } from "./components/RunIndicator";

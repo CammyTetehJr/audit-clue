@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router";
 import { checkName, duration, formatDate, Narrative, Run, RunEvent, schemeName, stageText } from "../api";
 import { useOverview } from "../App";
 import { DocumentLink } from "../components/documents";
