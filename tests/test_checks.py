@@ -190,3 +190,20 @@ def test_coverage_is_quiet_on_documents_it_can_read(docs):
     count_change(docs, "704", "800")
     release(docs, "705", "SO-5", "customer-000009")
     assert checks.coverage(docs.load()) == []
+
+
+def transfer(docs, ref, prepared, approved, route, reason):
+    docs("journal_voucher", ref, f"Purpose,Transfer to property and equipment - Kelso Freight Co freight charges 2025-Q1\nReason,{reason}\n"
+         f"Prepared by,{prepared}\nApproved by,{approved}\nApproval route,{route}\nApproval recorded by,{approved}\n", ext="csv")
+
+
+def test_transfer_with_no_capital_request_is_flagged(docs):
+    transfer(docs, "801", "Ines B. Corrow (p-00900)", "Ines B. Corrow (p-00900)", "override", "Transfer to property and equipment")
+    [flag] = checks.capitalised_without_request(docs.load())
+    assert (flag.check, flag.person) == ("capitalised_without_request", "Ines B. Corrow (p-00900)")
+
+
+def test_transfer_under_a_capital_request_is_marked(docs):
+    transfer(docs, "802", "Ines B. Corrow (p-00900)", "Owen R. Halsey (p-00901)", "workflow", "Capital request CX-1 (press line): installation")
+    [flag] = checks.capitalised_without_request(docs.load())
+    assert flag.check == "capitalised_with_request" and "CX-1" in flag.detail

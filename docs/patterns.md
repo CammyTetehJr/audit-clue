@@ -203,6 +203,14 @@ entry has to be part of the scheme for the accusation to count.
 - Stock counted up: the ledger names the approver, who signs through the workflow. The change history shows the
   counter amending counted quantities after the tally, and the correspondence shows those exact figures came from
   someone else (an unverified "hall count" whose sheet never arrived). The case goes to the sender; the counter is cleared.
-- Services capitalised: the probed transfer had an approved capital request, asset numbers and a written instruction,
-  so it is a look-alike under POL-CAP. The tell to look for is a transfer with no capital request or asset number.
+- Services capitalised: a transfer under an approved capital request with asset numbers is a look-alike under POL-CAP.
+  The tell is a transfer with no capital request that the preparer approved themselves through an override; the
+  motive is a profit plan measured before depreciation, which the transfer lifts over its target.
+
+## Validation wave (Final, 7 units)
+
+Practice rules on Final documents: ghost employees and fake deliveries work unchanged. Claim forms on the Final carry
+no receipts, so a travel allowance near the limit is the look-alike there. Staged billing (each stage billed at the
+same amount on one order) is the look-alike for invoices paid twice. An urgent self-approved wire to a real supplier,
+confirmed after the fact by the approver, is the look-alike for self-approval.
 - Correspondence on the Final labels every field (From:, Sent:, To:, Subject:); Practice printed "To: name" in one cell.

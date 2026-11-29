@@ -52,8 +52,9 @@ def build(con, leads, flags, docs_dir):
 
     rules = [(_bank_redirects, con, by_check, entry_of, case, cleared), (_ghosts, con, by_check, case),
              (_inflated_expenses, leads, by_check, entry_of, case, cases), (_self_approved_payments, leads, by_check, docs, case, cleared),
-             (_fake_deliveries, by_check, entry_of, case), (_payee_at_employee_home, con, by_check, docs, entry_of, case, cleared),
-             (_sales_without_shipment, by_check, docs, entry_of, case, cleared), (_counts_amended, by_check, docs, entry_of, case, cleared)]
+             (_fake_deliveries, by_check, docs, entry_of, case), (_payee_at_employee_home, con, by_check, docs, entry_of, case, cleared),
+             (_sales_without_shipment, by_check, docs, entry_of, case, cleared), (_counts_amended, by_check, docs, entry_of, case, cleared),
+             (_services_capitalised, by_check, docs, entry_of, case, cleared)]
     for rule, *args in rules:
         try:
             rule(*args)
@@ -160,11 +161,11 @@ def _self_approved_payments(leads, by_check, docs, case, cleared):
                          f"account {account}, whose payee setup has no address on file ({no_address[account]}).")
 
 
-def _fake_deliveries(by_check, entry_of, case):
+def _fake_deliveries(by_check, docs, entry_of, case):
     for flag in by_check["self_accepted_goods"]:
         c = case(flag.person, "fake_deliveries")
         c.entries.append(entry_of(flag.ref))
-        c.document_ids.append(flag.document_id)
+        c.document_ids += [flag.document_id] + [d.document_id for d in docs if d.ref == flag.ref and d.doc_type in ("purchase_order", "entry_correspondence")]
         c.reasons.append(f"{flag.subject}: {flag.detail} (goods receipt {flag.document_id}).")
         for msg in by_check["rare_message"]:
             if msg.person == flag.person and flag.subject in msg.detail:
@@ -238,3 +239,17 @@ def _counts_amended(by_check, docs, entry_of, case, cleared):
                          "POL-STK allows an amended count only with the reason on file and a recount keeping both tallies.")
         _motive(c, person, by_check)
         cleared.append(Clearance(party_id(counter), f"entered the amended counts for {entry} on figures {person} sent"))
+
+
+def _services_capitalised(by_check, docs, entry_of, case, cleared):
+    for f in by_check["capitalised_with_request"]:
+        cleared.append(Clearance(party_id(f.person), f"{entry_of(f.ref)}: {f.detail}, as POL-CAP allows"))
+    for f in by_check["capitalised_without_request"]:
+        if f.subject != f.person and "override" not in f.detail:
+            continue  # another person approved it; the breach is theirs to explain, not proof against the preparer
+        c = case(f.person, "services_capitalised")
+        c.entries.append(entry_of(f.ref))
+        c.document_ids += [f.document_id] + [d.document_id for d in docs if d.ref == f.ref and d.doc_type in ("entry_change_history", "entry_correspondence")]
+        c.reasons.append(f"They moved {f.detail} (journal voucher {f.document_id}). POL-CAP expenses services and carries costs to "
+                         "property and equipment only under a capital request with an asset number.")
+        _motive(c, f.person, by_check)

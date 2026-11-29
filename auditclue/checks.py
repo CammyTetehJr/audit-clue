@@ -258,6 +258,22 @@ def count_amended_on_instruction(docs):
     return flags
 
 
+def capitalised_without_request(docs):
+    # POL-CAP: costs reach property and equipment only under a capital request; services are expensed.
+    flags = []
+    for d in docs:
+        purpose, reason = d.value("Purpose") or "", d.value("Reason") or ""
+        if d.doc_type != "journal_voucher" or not purpose.startswith("Transfer to property and equipment"):
+            continue
+        request = re.search(r"Capital request (\S+)", reason)
+        approved = d.value("Approved by")
+        flags.append(Flag("capitalised_with_request" if request else "capitalised_without_request", d.value("Prepared by"),
+                          approved or "", f"{purpose.split(' - ', 1)[-1]}, approved by {approved} via {d.value('Approval route')}"
+                          + (f" under capital request {request.group(1).rstrip(':')}" if request else ", no capital request or asset number"),
+                          d.document_id, d.ref))
+    return flags
+
+
 def incentive_plans(docs):
     # A bonus that pays on the figure the scheme inflates is the motive.
     flags = []
@@ -330,7 +346,7 @@ def unusual_messages(docs_dir):
 DOCUMENT_CHECKS = [self_accepted_goods, supplier_paid_to_other_holder, salary_paid_to_other_holder, claim_exceeds_receipts,
                    bank_detail_changes, manual_overrides, payee_without_address, approval_recorded_by_other,
                    payee_at_employee_home, created_records, record_changes, count_outside_tolerance,
-                   sales_released_without_shipment, count_amended_on_instruction, incentive_plans, coverage]
+                   sales_released_without_shipment, count_amended_on_instruction, capitalised_without_request, incentive_plans, coverage]
 
 
 def run_all(docs_dir, standard_cost):

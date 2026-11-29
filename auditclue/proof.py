@@ -36,6 +36,11 @@ CHECKLISTS = {
         ("Paid a bonus on the sales booked", "incentive_plan"),
         ("The sales entries", "ledger"),
     ],
+    "services_capitalised": [
+        ("Moved service charges into property and equipment with no capital request, approving it themselves", "capitalised_without_request"),
+        ("Paid a bonus on profit before depreciation", "incentive_plan"),
+        ("The transfer journals", "ledger"),
+    ],
     "stock_counted_up": [
         ("Had stock counts changed after the tally to figures they sent", "count_amended_on_instruction"),
         ("Paid a bonus on the stock count result", "incentive_plan"),
