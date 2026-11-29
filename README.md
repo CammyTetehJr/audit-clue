@@ -35,10 +35,13 @@ Three rules run through every step:
 | Self-approved payments | own entries approved with no delegation covering the date | payee with no address on file |
 | Payee at the employee's own address | wires by one person to a payee on no list | payee set up with an employee's home address; approval recorded in another's name |
 
-Reporting schemes, where nobody takes money but the books look better, are detected in the ledger and checked in
-the documents, then left to the reviewer: stock counts that only ever find more stock, services carried as assets,
-and sales booked without a shipment. Details, policy rules and every confirmed look-alike are in
-[docs/patterns.md](docs/patterns.md).
+| Sales booked without shipment | large sales keyed outside Finance with no shipment | billing hold lifted with nothing dispatched and no customer agreement; a bonus on sales booked |
+| Stock counts inflated | an approver whose stock counts only ever find more | counts changed after the tally to figures someone else sent; a bonus on the count result |
+
+In the reporting schemes nobody takes money, but someone's bonus depends on the figure. The ledger names the
+approver or preparer, while the documents name who did it, so the case goes to whoever the documents point at.
+Services carried as assets is detected and left to the reviewer. Details, policy rules and every confirmed
+look-alike are in [docs/patterns.md](docs/patterns.md).
 
 ## Results on the Practice engagement
 

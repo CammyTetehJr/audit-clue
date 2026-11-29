@@ -103,3 +103,66 @@ def test_a_damaged_file_is_skipped(docs):
     docs("purchase_order", "1", labels(**{"No.": "PO-1"}))
     docs("claim_form", "2", "%PDF-1.7 not really a pdf", "pdf")
     assert [d.doc_type for d in docs.load()] == ["purchase_order"]
+
+
+def mail(*messages):
+    # Final layout: every field labelled.
+    return "".join(f"<p>From:</p><p>{s}</p><p>Sent:</p><p>{t}</p><p>To:</p><p>{to}</p><p>Subject:</p><p>{subj}</p><p>{body}</p>"
+                   for s, t, to, subj, body in messages)
+
+
+def release(docs, ref, order, customer, shipped=False, contract=False):
+    docs("sales_order", ref, labels(**{"Sales order": order, "Customer": f"Talvik Mining LLC ({customer})",
+                                       "Billing release overridden by": "Iris M. Penhale (p-00410)"}))
+    docs("dispatch_record", ref, f"Sales order,{order}\n\nDelivery note,Shipped on,Carrier\n"
+         + ("DN-1,2025-12-30,Fastline\n" if shipped else "None recorded,-,-\n"), ext="csv")
+    docs("contract_file", customer, table(["Reference", "Contract type", "Signed on"],
+                                          ["CT-1", "bill and hold", "2025-11-01"] if contract else ["None recorded", "-", "-"]))
+
+
+def test_sale_released_with_nothing_shipped_and_no_agreement(docs):
+    release(docs, "501", "SO-1", "customer-000009")
+    flags = checks.sales_released_without_shipment(docs.load())
+    assert [(f.person, f.subject) for f in flags] == [("Iris M. Penhale (p-00410)", "customer-000009")]
+    assert "no customer agreement" in flags[0].detail
+
+
+def test_shipped_sale_is_not_flagged(docs):
+    release(docs, "502", "SO-2", "customer-000009", shipped=True)
+    assert checks.sales_released_without_shipment(docs.load()) == []
+
+
+def test_bill_and_hold_under_agreement_is_marked(docs):
+    release(docs, "503", "SO-3", "customer-000009", contract=True)
+    assert "under a customer agreement" in checks.sales_released_without_shipment(docs.load())[0].detail
+
+
+def count_change(docs, ref, new, sender="Mara T. Ellwood (p-00700)"):
+    docs("entry_change_history", ref, "Changed at,Changed by,Record,Record type,Field,Old value,New value\n"
+         f"2025-12-31 09:00,Ivo K. Dashley (p-00701),GJ-2025-0000{ref},stock_counts,counted_quantity,S00100-01: 400,S00100-01: {new}\n", ext="csv")
+    docs("entry_correspondence", ref, mail((sender, "2025-12-31 08:30", "Ivo K. Dashley (p-00701)", "Count",
+                                            "Please enter the hall totals: S00100-01 800. I will attach the sheet.")))
+
+
+def test_count_changed_to_figures_someone_else_sent(docs):
+    count_change(docs, "601", "800")
+    flags = checks.count_amended_on_instruction(docs.load())
+    assert [(f.person, f.subject) for f in flags] == [("Mara T. Ellwood (p-00700)", "Ivo K. Dashley (p-00701)")]
+
+
+def test_count_changed_to_other_figures_is_not_flagged(docs):
+    count_change(docs, "602", "412")  # a recount of the counter's own, not the figure in the mail
+    assert checks.count_amended_on_instruction(docs.load()) == []
+
+
+def test_counter_writing_to_themselves_is_not_an_instruction(docs):
+    count_change(docs, "603", "800", sender="Ivo K. Dashley (p-00701)")
+    assert checks.count_amended_on_instruction(docs.load()) == []
+
+
+def test_incentive_plan_reports_the_figure_it_pays_on(docs):
+    docs("bonus_plan_statement", "p-00700", "Employee,Mara T. Ellwood\nPerson ID,p-00700\n\n"
+         "Plan,Period,Target,Site's net stock count variance for the period,Payout,Paid in\n"
+         "Site stock result plan,2025,50000.00,190000.00,5000.00,None recorded\n", ext="csv")
+    [flag] = checks.incentive_plans(docs.load())
+    assert flag.person == "Mara T. Ellwood (p-00700)" and "variance for the period 190000.00" in flag.detail

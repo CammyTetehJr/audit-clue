@@ -31,6 +31,16 @@ CHECKLISTS = {
         ("Accepted goods they ordered themselves, with no stores log", "self_accepted_goods"),
         ("Pressed for payment or said they signed the receipts", "rare_message:prioritise|signed the receipts"),
     ],
+    "sales_without_shipment": [
+        ("Released goods for billing with nothing dispatched and no customer agreement", "released_without_shipment"),
+        ("Paid a bonus on the sales booked", "incentive_plan"),
+        ("The sales entries", "ledger"),
+    ],
+    "stock_counted_up": [
+        ("Had stock counts changed after the tally to figures they sent", "count_amended_on_instruction"),
+        ("Paid a bonus on the stock count result", "incentive_plan"),
+        ("The stock count adjustments", "ledger"),
+    ],
 }
 
 

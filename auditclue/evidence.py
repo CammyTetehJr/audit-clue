@@ -145,15 +145,34 @@ IDENTIFIER = re.compile(r"\b[A-Z]{0,3}-?\d[\w/.-]*\b")
 
 
 def extract_messages(docs_dir):
+    return messages_in(load_all(docs_dir))
+
+
+def messages_in(docs):
     messages = {}
-    for doc in load_all(docs_dir):
+    for doc in docs:
         if doc.doc_type != "entry_correspondence":
             continue
-        c = doc.cells
+        c = _unlabelled(doc.cells)
         for i in range(len(c) - 4):
             if SENDER.match(c[i]) and SENT.match(c[i + 1]) and c[i + 2].startswith("To:"):
                 messages[c[i], c[i + 1]] = Message(doc.document_id, c[i], c[i + 1], c[i + 2][4:].strip(), c[i + 3], c[i + 4])
     return sorted(messages.values(), key=lambda m: m.sent)
+
+
+def _unlabelled(cells):
+    # Practice prints "To: name" in one cell; the Final labels every field ("From:", "Sent:", "To:", "Subject:").
+    out, i = [], 0
+    while i < len(cells):
+        if cells[i] in ("From:", "Sent:", "Subject:"):
+            i += 1
+        elif cells[i] == "To:" and i + 1 < len(cells):
+            out.append(f"To: {cells[i + 1]}")
+            i += 2
+        else:
+            out.append(cells[i])
+            i += 1
+    return out
 
 
 def rare_messages(messages, max_count=3):

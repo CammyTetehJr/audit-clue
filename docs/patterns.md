@@ -191,3 +191,18 @@ entry has to be part of the scheme for the accusation to count.
 - Expense leads request the claim nearest the second-approval limit, not the latest: Emil's inflated claim EC-5633
   (499.20) was his highest near the limit.
 - Rehearsal after both: 6 of 6 Practice culprits with 32 units, no false case at any budget.
+
+## Reporting schemes (Final probe, 3 units)
+
+- Every reporting scheme came with a motive document: a bonus or incentive statement that pays on the figure the
+  scheme inflates (sales booked, a site's stock count variance, profit before depreciation). `incentive_plans` reads
+  them and the case cites them.
+- Sales without shipment: the sales order release record names who overrode the billing hold; the dispatch log has no
+  delivery note and the customer contract file is empty. POL-REV allows bill and hold only under a signed agreement,
+  so a contract on file clears it. Correspondence showed the person was told the goods were not built.
+- Stock counted up: the ledger names the approver, who signs through the workflow. The change history shows the
+  counter amending counted quantities after the tally, and the correspondence shows those exact figures came from
+  someone else (an unverified "hall count" whose sheet never arrived). The case goes to the sender; the counter is cleared.
+- Services capitalised: the probed transfer had an approved capital request, asset numbers and a written instruction,
+  so it is a look-alike under POL-CAP. The tell to look for is a transfer with no capital request or asset number.
+- Correspondence on the Final labels every field (From:, Sent:, To:, Subject:); Practice printed "To: name" in one cell.

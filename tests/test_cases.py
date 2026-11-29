@@ -1,7 +1,9 @@
 """Accusations cite the ledger pattern behind a case: free to cite, and one entry in the scheme is enough."""
 
+from auditclue import cases, checks
 from auditclue.cases import Case, _pattern_entries
 from auditclue.detectors.base import Lead
+from test_checks import count_change, docs, release  # noqa: F401 (docs is a fixture)
 
 
 def lead(scheme, entries, person=None):
@@ -23,3 +25,33 @@ def test_cites_other_leads_naming_the_person_after_the_linked_one():
 def test_leaves_out_leads_about_other_people():
     case = Case("p-1", "Nora", "fake_deliveries", entries=["GJ-2"])
     assert _pattern_entries(case, [lead("claims", ["GJ-7"], "p-2")]) == []
+
+
+def build(book, folder, leads=()):
+    flags = checks.run_all(folder, {})
+    return cases.build(book.con, list(leads), flags, folder)
+
+
+def test_sale_released_without_shipment_is_a_case(book, docs):
+    release(docs, "501", "SO-1", "customer-000009")
+    found, _ = build(book, docs.folder)
+    assert [(c.person_id, c.scheme) for c in found] == [("p-00410", "sales_without_shipment")]
+    assert len(found[0].document_ids) == 3  # release record, dispatch log, contract file
+
+
+def test_bill_and_hold_under_agreement_is_cleared(book, docs):
+    release(docs, "503", "SO-3", "customer-000009", contract=True)
+    found, cleared = build(book, docs.folder)
+    assert found == [] and [c.subject for c in cleared] == ["p-00410"]
+
+
+def test_whoever_sent_the_figures_is_the_case_and_the_counter_is_cleared(book, docs):
+    count_change(docs, "601", "800")
+    found, cleared = build(book, docs.folder)
+    assert [(c.person_id, c.scheme) for c in found] == [("p-00700", "stock_counted_up")]
+    assert [c.subject for c in cleared] == ["p-00701"]
+
+
+def test_no_one_is_cleared_on_documents_not_yet_held(book, docs):
+    lead = Lead("self_approval_outside_delegation", "approved own entries", ["GJ-2025-0000777"], 3.0, ["GJ-2025-0000777"], ["p-00300"])
+    assert build(book, docs.folder, [lead]) == ([], [])
