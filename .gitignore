@@ -4,7 +4,7 @@ __pycache__/
 *.pyc
 data/
 .DS_Store
-web/node_modules/
+node_modules/
 web/dist/
 web/*.tsbuildinfo
 web/.vite/

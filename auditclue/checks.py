@@ -32,6 +32,13 @@ def money(text):
     return float(match.group(1).replace(",", "")) if match else None
 
 
+def number(text):
+    try:
+        return float((text or "").replace(",", ""))
+    except ValueError:
+        return None
+
+
 def _holders(docs):
     holders = {}
     for d in docs:
@@ -205,7 +212,7 @@ def count_outside_tolerance(docs, tolerance=0.02):
         if d.doc_type != "stock_count_sheet":
             continue
         for row in d.table("Item", "Book quantity", "Counted quantity"):
-            book, counted = money(row["Book quantity"]), money(row["Counted quantity"])
+            book, counted = number(row["Book quantity"]), number(row["Counted quantity"])
             if book and counted is not None and abs(counted - book) / book > tolerance:
                 flags.append(Flag("count_outside_tolerance", d.value("Counted by"), d.ref,
                                   f"{row['Item']} book {book:,.0f} counted {counted:,.0f}", d.document_id, d.value("Adjustment journal")))

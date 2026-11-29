@@ -56,8 +56,8 @@ For frontend development with hot reload, keep uvicorn running and use `cd web &
 - **Runs**: start a run with a unit budget (0 rebuilds from held documents), follow it live or replay it at 5x or 25x.
 - **People**: everyone a lead named, filtered by case, lead or cleared, with the reason each look-alike was cleared.
 
-Checks: `cd web && BASE_URL=http://localhost:8000 npm run smoke` clicks through every screen in Chrome
-(31 checks) and fails on any layout shift above 0.05 on load or refresh. It never submits an accusation.
+Tests: `.venv/bin/python -m pytest` (unit, pipeline and Practice rehearsal) and a browser smoke test in
+`tests/e2e`. See [tests/README.md](tests/README.md).
 
 ## Pipeline
 
@@ -164,7 +164,8 @@ auditclue/
   server.py           FastAPI: API, live run stream, documents, built UI
   __main__.py         CLI
 clickhouse/           schema, load script and SQL detector
-web/                  React + Vite workbench, smoke tests in web/scripts
+web/                  React + Vite workbench
+tests/                pytest suite, Practice rehearsal, browser smoke test (tests/e2e)
 docs/patterns.md      every scheme, its tells and its look-alikes
 ```
 
