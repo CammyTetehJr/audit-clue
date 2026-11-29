@@ -138,3 +138,11 @@ def test_redirect_to_a_relative_without_an_instruction_stays_with_the_clerk(book
     spouse_of_manager(docs, instructed=False)
     found, _ = build(book, docs.folder)
     assert [(c.person_id, c.scheme) for c in found] == [("p-00950", "supplier_payments_redirected")]
+
+
+def test_payment_to_an_account_the_supplier_announced_is_cleared(book, docs):
+    redirect(docs, "901", "Kelso Factoring Bank")
+    docs("vendor_change_history", "supplier-00031", "Supplier ID,supplier-00031\n\nEffective on,New remittance account,Reason given\n"
+         "2025-08-06,ACCT-2,receivables assigned to a factoring bank; remit to assignee\n", ext="csv")
+    found, cleared = build(book, docs.folder)
+    assert found == [] and "factoring" in cleared[0].reason
