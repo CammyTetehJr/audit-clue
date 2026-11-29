@@ -59,3 +59,15 @@ def test_a_failing_case_rule_does_not_cost_the_others(book, fixture_dir, monkeyp
     flags = [Flag("payee_without_address", "", "ACCT-1", "", "doc-1", "")]
     found, cleared = cases.build(book.con, [], flags, docs)
     assert found == [] and isinstance(cleared, list)
+
+
+def test_a_closed_api_does_not_stop_a_budget_zero_run(pipeline, monkeypatch):
+    # After the event the dataset is frozen and every API call is refused; the findings still stand.
+    from auditclue.api import ApiError
+    from fakes import FakeClient
+
+    def frozen(self):
+        raise ApiError('HTTP 400: {"code":"DATASET_FROZEN"}')
+    monkeypatch.setattr(FakeClient, "usage", frozen)
+    _, rec = pipeline(0)
+    assert rec.of("run_finished")

@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from dataclasses import asdict
 
 from . import cases, checks, config, data
-from .api import Client
+from .api import ApiError, Client
 from .checks import party_id
 from .documents import load_all
 from .detectors import run_all
@@ -83,7 +83,10 @@ def _run(dataset, budget, recorder):
     for c in cleared:
         rec.emit("cleared", subject=c.subject, reason=c.reason)
 
-    rec.emit("units", used=client.usage()["metered_units"])
+    try:
+        rec.emit("units", used=client.usage()["metered_units"])
+    except ApiError:  # the engagement may be closed to the API (a frozen dataset); the findings above still stand
+        pass
     rec.emit("run_finished", cases=len(found), cleared=len(cleared))
     return rec.run_id
 
