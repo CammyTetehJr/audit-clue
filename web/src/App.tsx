@@ -1,7 +1,8 @@
-import { FolderSearch, LayoutDashboard, MessageSquareText, PlayCircle, Users } from "lucide-react";
-import { createContext, useContext, useEffect, useRef } from "react";
+import { Search } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { Overview, sentence } from "./api";
+import { CommandMenu, SCREENS, useGlobalKeys } from "./components/CommandMenu";
 import { RunIndicator } from "./components/RunIndicator";
 import { useToast } from "./components/ui";
 import { invalidate } from "./data";
@@ -21,6 +22,9 @@ export function App() {
   const running = overview?.running ?? null;
   const toast = useToast();
   const lastRunning = useRef<string | null>(null);
+  const [command, setCommand] = useState(false);
+  const openCommand = useCallback(() => setCommand(true), []);
+  useGlobalKeys(openCommand);
 
   // Poll faster while a run is going, so the sidebar keeps up.
   useEffect(() => {
@@ -46,12 +50,16 @@ export function App() {
             <strong>Audit Clue</strong>
             <span>{overview ? `${sentence(overview.dataset)} engagement` : "Connecting"}</span>
           </Link>
+          <button className="command-trigger" onClick={openCommand}>
+            <Search size={14} /> Search or jump to <span className="spacer" /><span className="kbd">⌘K</span>
+          </button>
           <nav className="nav" aria-label="Main">
-            <NavLink to="/" end><LayoutDashboard size={17} /> Overview</NavLink>
-            <NavLink to="/cases"><FolderSearch size={17} /> Cases <span className="count">{overview?.cases ?? ""}</span></NavLink>
-            <NavLink to="/runs"><PlayCircle size={17} /> Runs</NavLink>
-            <NavLink to="/people"><Users size={17} /> People</NavLink>
-            <NavLink to="/ask"><MessageSquareText size={17} /> Ask the ledger</NavLink>
+            {SCREENS.map((s) => (
+              <NavLink key={s.path} to={s.path} end={s.path === "/"} title={`${s.label}  (G then ${s.key.toUpperCase()})`}>
+                {s.icon} {s.label}
+                {s.path === "/cases" ? <span className="count">{overview?.cases ?? ""}</span> : null}
+              </NavLink>
+            ))}
           </nav>
           <div className="sidebar-foot">
             {overview?.run_progress ? <RunIndicator progress={overview.run_progress} /> : null}
@@ -74,6 +82,7 @@ export function App() {
           </Routes>
         </main>
       </div>
+      {command ? <CommandMenu onClose={() => setCommand(false)} /> : null}
     </OverviewContext.Provider>
   );
 }

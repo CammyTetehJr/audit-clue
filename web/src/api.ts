@@ -122,11 +122,13 @@ export const formatDate = (iso: string | null | undefined) =>
 
 export const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function caseStatus(c: { checklist: ChecklistItem[]; accusation: Accusation }) {
-  if (c.accusation?.correct === true) return { label: "Accused, confirmed", tone: "success" };
-  if (c.accusation) return { label: "Accused", tone: "accent" };
-  if (c.checklist.every((i) => i.met)) return { label: "Ready to accuse", tone: "warning" };
-  return { label: "Needs evidence", tone: "" };
+export type CaseState = "evidence" | "ready" | "accused" | "confirmed";
+
+export function caseStatus(c: { checklist: ChecklistItem[]; accusation: Accusation }): { label: string; tone: string; state: CaseState } {
+  if (c.accusation?.correct === true) return { label: "Accused, confirmed", tone: "success", state: "confirmed" };
+  if (c.accusation) return { label: "Accused", tone: "accent", state: "accused" };
+  if (c.checklist.every((i) => i.met)) return { label: "Ready to accuse", tone: "warning", state: "ready" };
+  return { label: "Needs evidence", tone: "", state: "evidence" };
 }
 
 // What a run is doing now, in words.

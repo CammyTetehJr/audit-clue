@@ -124,6 +124,29 @@ await page.click(".sidebar .product");
 await sleep(500);
 check("product name navigates to overview", new URL(page.url()).pathname === "/", page.url());
 
+// Keyboard: Ctrl+K opens the command menu, typing filters, Enter opens, Escape closes; G then C goes to Cases
+const chord = async (key) => { await page.keyboard.down("Control"); await page.keyboard.press(key); await page.keyboard.up("Control"); };
+await chord("k");
+await sleep(300);
+check("command menu opens with Ctrl+K", !!(await page.$(".command")));
+await page.keyboard.press("Escape");
+await sleep(200);
+check("escape closes the command menu", !(await page.$(".command")));
+if (cases.length) {
+  await chord("k");
+  await sleep(300);
+  await page.keyboard.type(cases[0].name);
+  await sleep(300);
+  await page.keyboard.press("Enter");
+  await sleep(800);
+  check("command menu opens a case", page.url().endsWith(casePath(cases[0])), page.url());
+}
+await page.goto(BASE + "/", { waitUntil: "networkidle0" });
+await page.keyboard.press("g");
+await page.keyboard.press("c");
+await sleep(600);
+check("G then C goes to Cases", new URL(page.url()).pathname.startsWith("/cases"), page.url());
+
 // No layout shift on first load or refresh (CLS above 0.05 fails)
 const stable = await browser.newPage();
 await stable.setViewport({ width: 1440, height: 900 });

@@ -13,7 +13,7 @@ export function People() {
   const filter = (params.get("status") as Filter) || "all";
   const { data: people } = usePeople();
   const { data: cleared } = useCleared();
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(params.get("q") ?? "");
   const navigate = useNavigate();
 
 
@@ -41,7 +41,7 @@ export function People() {
       <section className="panel">
         {!people || !cleared ? <div className="panel-body"><Skeleton lines={8} /></div> : (
           <table className="table">
-            <thead><tr><th style={{ width: "30%" }}>Person</th><th style={{ width: 110 }}>Status</th><th>Lead or scheme</th><th>Why cleared</th></tr></thead>
+            <thead><tr><th style={{ width: "26%" }}>Person</th><th style={{ width: 100 }}>Status</th><th style={{ width: "34%" }}>Lead or scheme</th><th>Why cleared</th></tr></thead>
             <tbody>
               {shown.map((p) => {
                 const caseScheme = p.status === "case" ? p.schemes.find((x) => !x.startsWith("self_approval_outside")) ?? p.schemes[0] : null;

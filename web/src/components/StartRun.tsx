@@ -19,7 +19,7 @@ export function StartRunButton({ primary = false }: { primary?: boolean }) {
   );
 }
 
-function StartRunModal({ onClose }: { onClose: () => void }) {
+export function StartRunModal({ onClose }: { onClose: () => void }) {
   const [budget, setBudget] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
