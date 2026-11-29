@@ -3,7 +3,7 @@
 from auditclue import cases, checks
 from auditclue.cases import Case, _pattern_entries
 from auditclue.detectors.base import Lead
-from test_checks import count_change, docs, release  # noqa: F401 (docs is a fixture)
+from test_checks import count_change, docs, release, transfer  # noqa: F401 (docs is a fixture)
 
 
 def lead(scheme, entries, person=None):
@@ -55,3 +55,20 @@ def test_whoever_sent_the_figures_is_the_case_and_the_counter_is_cleared(book, d
 def test_no_one_is_cleared_on_documents_not_yet_held(book, docs):
     lead = Lead("self_approval_outside_delegation", "approved own entries", ["GJ-2025-0000777"], 3.0, ["GJ-2025-0000777"], ["p-00300"])
     assert build(book, docs.folder, [lead]) == ([], [])
+
+
+def test_self_approved_transfer_without_capital_request_is_a_case(book, docs):
+    transfer(docs, "801", "Ines B. Corrow (p-00900)", "Ines B. Corrow (p-00900)", "override", "Transfer to property and equipment")
+    found, _ = build(book, docs.folder)
+    assert [(c.person_id, c.scheme) for c in found] == [("p-00900", "services_capitalised")]
+
+
+def test_transfer_approved_by_someone_else_is_not_a_case(book, docs):
+    transfer(docs, "803", "Ines B. Corrow (p-00900)", "Owen R. Halsey (p-00901)", "workflow", "Transfer to property and equipment")
+    assert build(book, docs.folder) == ([], [])
+
+
+def test_transfer_under_a_capital_request_is_cleared(book, docs):
+    transfer(docs, "802", "Ines B. Corrow (p-00900)", "Owen R. Halsey (p-00901)", "workflow", "Capital request CX-1 (press line): installation")
+    found, cleared = build(book, docs.folder)
+    assert found == [] and [c.subject for c in cleared] == ["p-00900"]
