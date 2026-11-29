@@ -226,3 +226,5 @@ confirmed after the fact by the approver, is the look-alike for self-approval.
   on a holder's confirmation, and recounts with a second counter are all look-alikes of an amended count.
 - Ghost employees can have more than one creator, so a second ghost lead is worth a unit until creators repeat.
 - A shared surname between a payee's owner and an employee is not a link: the personnel file's household decides.
+- Sales: a rep who is an owner or officer of the customer in its registry extract, with no disclosure on file, is a
+  case even when the customer paid: the customer is theirs to steer. A paying customer with no such link is cleared.

@@ -111,9 +111,9 @@ def mail(*messages):
                    for s, t, to, subj, body in messages)
 
 
-def release(docs, ref, order, customer, shipped=False, contract=False):
+def release(docs, ref, order, customer, shipped=False, contract=False, by="Iris M. Penhale (p-00410)"):
     docs("sales_order", ref, labels(**{"Sales order": order, "Customer": f"Talvik Mining LLC ({customer})",
-                                       "Billing release overridden by": "Iris M. Penhale (p-00410)"}))
+                                       "Billing release overridden by": by}))
     docs("dispatch_record", ref, f"Sales order,{order}\n\nDelivery note,Shipped on,Carrier\n"
          + ("DN-1,2025-12-30,Fastline\n" if shipped else "None recorded,-,-\n"), ext="csv")
     docs("contract_file", customer, table(["Reference", "Contract type", "Signed on"],
