@@ -13,6 +13,8 @@
 | `test_risk.py` | independent tells rank first; repeats of one scheme do not add up |
 | `test_api.py` | the client refuses repeat and malformed transaction IDs and documents it does not hold, without touching the network |
 | `test_pipeline.py` | the real pipeline: budgets are hard limits, a quarter waits for follow-ups |
+| `test_ask.py` | Ask the ledger: only a single read query gets through, a failed query gets one repair, ClickHouse statistics are kept |
+| `test_warehouse_live.py` | opt-in (`AUDIT_CLUE_LIVE_TESTS=1`): the ClickHouse reader cannot change anything, and every suggested question answers on the Final ledger |
 | `test_rehearsal.py` | the real pipeline on Practice from an empty document folder: culprits found at budgets 8, 16 and 40, no false cases. Skipped unless `data/practice` is downloaded |
 
 The unit tests run on a tiny fictional engagement (`engagement.py`, `conftest.py`) written in the Audit Clue

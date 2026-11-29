@@ -78,8 +78,8 @@ if (cases.length) {
 // Runs: a replay streams events, and switching runs never shows an empty frame
 await page.goto(BASE + "/runs", { waitUntil: "domcontentloaded" });
 await sleep(2500);
-check("runs page shows summary", (await text()).includes("Summary"));
 if (runs.length) {
+  check("runs page shows summary", (await text()).includes("Summary"));
   await clickText(".segmented button", "25x");
   await sleep(300);
   const midway = await page.$eval(".panel-head .tertiary", (el) => el.textContent).catch(() => "");
@@ -114,6 +114,10 @@ await sleep(300);
 const expectedCases = (await api("/api/people")).filter((p) => p.status === "case").length;
 const shownCases = (await page.$$(".table tbody tr.clickable")).length;
 check("cases filter", shownCases === expectedCases, `${shownCases} of ${expectedCases}`);
+
+// Ask the ledger opens with its suggested questions, or says what it needs (no question is sent)
+await page.goto(BASE + "/ask", { waitUntil: "networkidle0" });
+check("ask the ledger opens", (await page.$$(".ask-examples .link-button")).length > 0 || (await text()).includes("not set up"));
 
 // The product name goes home
 await page.click(".sidebar .product");

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Load one dataset's ledger into ClickHouse Cloud, replacing any earlier load of it.
-# Usage: clickhouse/load.sh practice|final   (needs CLICKHOUSE_SERVICE_ID and the API key in .env)
+# Load one dataset (ledger and company records) into ClickHouse Cloud, replacing any earlier load of it.
+# Usage: clickhouse/load.sh practice|final   (needs CLICKHOUSE_SERVICE_ID and the API key in .env; run `auditclue load` first)
 set -euo pipefail
 
 dataset="${1:?usage: clickhouse/load.sh practice|final}"
@@ -14,6 +14,8 @@ ch() { .venv/bin/clickhousectl cloud clickhouse query "$CLICKHOUSE_SERVICE_ID" -
 # The Query API takes one statement per request.
 ch "$(sed -n '1p' clickhouse/schema.sql)"
 ch "$(sed -n '3,$p' clickhouse/schema.sql)"
-ch "DELETE FROM audit_clue.ledger WHERE dataset = '$dataset'"
+# Dropping the dataset's partition is immediate; a DELETE runs as a background mutation and can race the insert.
+ch "ALTER TABLE audit_clue.ledger DROP PARTITION '$dataset'"
 ch "$(sed "s/{dataset}/$dataset/g" clickhouse/load_ledger.sql)"
 ch "SELECT dataset, count() AS lines, uniqExact(entry) AS entries, sum(debit) AS debits, sum(credit) AS credits FROM audit_clue.ledger WHERE dataset = '$dataset' GROUP BY dataset"
+.venv/bin/python clickhouse/load_records.py "$dataset"
