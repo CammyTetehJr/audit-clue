@@ -1,4 +1,4 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import { caseStatus, formatDate, schemeName, sentence } from "../api";
 import { useOverview } from "../App";
 import { Narration } from "../components/Narration";

@@ -1,6 +1,6 @@
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router";
 import { schemeName } from "../api";
 import { Segmented, Skeleton, Status } from "../components/ui";
 import { prefetchCase, useCleared, usePeople } from "../hooks";
