@@ -13,7 +13,7 @@ def about(leads):
 
 def test_stock_counts_that_only_find_more(book):
     leads = reporting.stock_count_gains(book.con)
-    assert named(leads) == {"p-00010"}  # Oakman's counts go both ways
+    assert named(leads) == {"p-00010"}  # the other approver's counts go both ways
 
 
 def test_services_carried_as_assets_but_not_own_labour(book):
@@ -23,7 +23,7 @@ def test_services_carried_as_assets_but_not_own_labour(book):
 
 def test_sales_without_shipment_only_outside_finance(book):
     leads = reporting.sales_without_shipment(book.con)
-    assert named(leads) == {"p-00030"}  # billing keying sales is normal; Fairley's sales shipped
+    assert named(leads) == {"p-00030"}  # billing keying sales is normal; the other rep's sales shipped
 
 
 def test_small_invoices_paid_at_once(book):

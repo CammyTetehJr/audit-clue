@@ -20,39 +20,39 @@ def fixture_dir(tmp_path_factory):
 @pytest.fixture(scope="session")
 def book(fixture_dir):
     e, ids = Engagement(), {}
-    cfo = e.person("p-00001", "Cyrus N. Ashmore", "Chief financial officer", manager="-")
+    cfo = e.person("p-00001", "Agnes R. Pellow", "Chief financial officer", manager="-")
     e.policy("POL-EXP", **{"Second approval from": "USD 500.00"})
 
     # Stock counts: one approver only ever finds more stock; the other sees both gains and losses.
-    gl = e.person("p-00012", "Petra S. Everworth", "General ledger accountant")
-    hartman = e.person("p-00010", "Lucas W. Hartman", "Financial controller")
-    oakman = e.person("p-00011", "Jamie S. Oakman", "Finance manager")
+    gl = e.person("p-00012", "Ilse N. Gorrin", "General ledger accountant")
+    controller = e.person("p-00010", "Felix O. Tremayne", "Financial controller")
+    manager = e.person("p-00011", "Hector J. Brannagh", "Finance manager")
     gain, loss = ("INVENTORY 001 Inventory", "INVENTORY ADJ 001 Stock count variance"), ("INVENTORY ADJ 001 Stock count variance", "INVENTORY 001 Inventory")
     for i, amount in enumerate([1800, 2400, 2100]):
-        e.entry("2025-03-31", "Inventory", f"Stock count adjustment SC-2025-Q1-SITE-0{i + 1}", amount, gl, hartman, *gain)
+        e.entry("2025-03-31", "Inventory", f"Stock count adjustment SC-2025-Q1-SITE-0{i + 1}", amount, gl, controller, *gain)
     for i, (amount, side) in enumerate([(1500, gain), (1700, loss), (1900, gain), (1600, loss)]):
-        e.entry("2025-06-30", "Inventory", f"Stock count adjustment SC-2025-Q2-SITE-0{i + 1}", amount, gl, oakman, *side)
+        e.entry("2025-06-30", "Inventory", f"Stock count adjustment SC-2025-Q2-SITE-0{i + 1}", amount, gl, manager, *side)
 
     # Services carried as assets, next to own labour on a capital request.
-    aldwell = e.person("p-00020", "Kenji N. Aldwell", "General ledger accountant")
-    crommore = e.person("p-00021", "Grace B. Crommore", "General ledger accountant")
+    gl_services = e.person("p-00020", "Osric L. Venning", "General ledger accountant")
+    gl_labour = e.person("p-00021", "Dalia M. Furness", "General ledger accountant")
     e.entry("2025-03-28", "General", "Transfer to property and equipment - Dorley Legal Services Co contractor and professional charges 2025-Q1",
-            14206, aldwell, oakman, "FIXED ASSET 001 Property and equipment", "PROF FEES 001 Professional fees")
+            14206, gl_services, manager, "FIXED ASSET 001 Property and equipment", "PROF FEES 001 Professional fees")
     e.entry("2025-03-28", "General", "Transfer to property and equipment - own labour warehouse racking 2025-Q1",
-            28585, crommore, oakman, "FIXED ASSET 001 Property and equipment", "WAGES 001 Wages and salaries")
+            28585, gl_labour, manager, "FIXED ASSET 001 Property and equipment", "WAGES 001 Wages and salaries")
     # A transfer reversed after the controller's query: a corrected mistake.
     halden = e.person("p-00022", "Rosa T. Halden", "General ledger accountant")
     ids["reversed_transfer"] = e.entry("2025-03-28", "General", "Transfer to property and equipment - Kelso Freight Co freight charges 2025-Q1",
-                                       9100, halden, oakman, "FIXED ASSET 001 Property and equipment", "FREIGHT 001 Freight")
+                                       9100, halden, manager, "FIXED ASSET 001 Property and equipment", "FREIGHT 001 Freight")
     e.entry("2025-04-14", "General", f"Reversal of {ids['reversed_transfer']} - Kelso Freight Co charges 2025-Q1",
-            9100, halden, oakman, "FREIGHT 001 Freight", "FIXED ASSET 001 Property and equipment")
+            9100, halden, manager, "FREIGHT 001 Freight", "FIXED ASSET 001 Property and equipment")
 
     # Sales: keyed in Sales with no shipment, keyed by billing with no shipment, keyed in Sales and shipped.
-    marlstead = e.person("p-00030", "Chloe A. Marlstead", "Account executive", "Sales")
-    whitfield = e.person("p-00031", "Rafael K. Whitfield", "Accounts receivable specialist", "Finance")
-    fairley = e.person("p-00032", "Laura S. Fairley", "Account executive", "Sales")
+    rep = e.person("p-00030", "Selma V. Hollins", "Account executive", "Sales")
+    billing = e.person("p-00031", "Tobin E. Askew", "Accounts receivable specialist", "Finance")
+    rep_shipped = e.person("p-00032", "Mirela K. Dunsford", "Account executive", "Sales")
     invoice = iter(range(100001, 100100))
-    for who, shipped in [(marlstead, False), (marlstead, False), (whitfield, False), (whitfield, False), (fairley, True), (fairley, True)]:
+    for who, shipped in [(rep, False), (rep, False), (billing, False), (billing, False), (rep_shipped, True), (rep_shipped, True)]:
         no = f"INV-{next(invoice)}"
         e.entry("2025-12-29", "Sales", f"Nevbar Metals Co inv {no} SR 1", 90000, who, None, "AR 001 Accounts receivable", "SERVICE REVENUE 001 Product sales")
         if shipped:
@@ -89,10 +89,10 @@ def book(fixture_dir):
 
     # Self-approval: outside any delegation, against inside a period-end delegation.
     merwell = e.person("p-00060", "Clara N. Merwell", "General ledger accountant")
-    pemby = e.person("p-00061", "Cyrus K. Pemby", "General ledger accountant")
-    e.delegation(cfo, pemby, "2025-03-28", "2025-03-31")
+    delegate = e.person("p-00061", "Bruno T. Wakeley", "General ledger accountant")
+    e.delegation(cfo, delegate, "2025-03-28", "2025-03-31")
     ids["self_approved"] = e.entry("2025-03-10", "General", "Manual journal", 4200, merwell, merwell)
-    e.entry("2025-03-31", "General", "Manual journal", 4200, pemby, pemby)
+    e.entry("2025-03-31", "General", "Manual journal", 4200, delegate, delegate)
 
     # Expense claims: many just under the limit, against many small ones.
     merwood = e.person("p-00070", "Emil K. Merwood", "Field service manager", "Field service", employee_no="414196")
