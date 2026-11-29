@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 
 from .checks import PARTY_ID, party_id
 from .documents import load_all
-from .evidence import registry_extract
+from .evidence import messages_in, registry_extract
 
 log = logging.getLogger(__name__)
 COMPANY = re.compile(r"\b(LLC|Ltd|Inc|Co|Corp|Factoring|Bank|Holdings|Partners|Group)\b")
@@ -56,7 +56,7 @@ def build(con, leads, flags, docs_dir):
              (_fake_deliveries, by_check, docs, entry_of, case), (_payee_at_employee_home, con, by_check, docs, entry_of, case, cleared),
              (_sales_without_shipment, con, by_check, docs, entry_of, case, cleared), (_counts_amended, by_check, docs, entry_of, case, cleared),
              (_services_capitalised, con, by_check, docs, entry_of, case, cleared),
-             (_payments_redirected, by_check, docs, entry_of, case)]
+             (_payments_redirected, by_check, docs, entry_of, case, cleared)]
     for rule, *args in rules:
         try:
             rule(*args)
@@ -184,7 +184,8 @@ def _payee_at_employee_home(con, by_check, docs, entry_of, case, cleared):
         pid, name = split_person(flag.person)
         payee = flag.subject
         if payee in households.get(pid, set()):
-            cleared.append(Clearance(pid, f"{flag.detail}: the payee is a household member"))
+            if not any(flag.ref in f.detail for f in by_check["payment_redirected"]):  # a redirect to them is a case, below
+                cleared.append(Clearance(pid, f"{flag.detail}: the payee is a household member"))
             continue
         payments = con.execute(
             "SELECT entry, preparer_id, approver_id FROM entries WHERE memo LIKE ? ORDER BY date", [f"%{payee}%"]).fetchall()
@@ -291,20 +292,35 @@ def _services_capitalised(con, by_check, docs, entry_of, case, cleared):
         _motive(c, f.person, by_check)
 
 
-def _payments_redirected(by_check, docs, entry_of, case):
+def _payments_redirected(by_check, docs, entry_of, case, cleared):
     overrides = defaultdict(list)
     for f in by_check["override"]:
         overrides[f.person, f.ref].append(f)
     supplier_of = {d.ref: party_id(d.value("Supplier")) for d in docs if d.doc_type == "ap_voucher"}
+    relatives = {c["Contact"]: (f"{d.value('Employee')} ({d.value('Person ID')})", c["Relationship"], d.document_id)
+                 for d in docs if d.doc_type == "personnel_file" for c in d.table("Contact", "Relationship")}
+    messages = messages_in(docs)
     for f in by_check["payment_redirected"]:
         sid, account = supplier_of.get(f.ref), f.detail.split(" to ")[-1].split(",")[0]
+        holder = f.detail.rsplit("set up for ", 1)[-1]
         notices = [d for d in docs if d.doc_type == "vendor_change_history" and d.ref == sid]
-        c = case(f.person, "supplier_payments_redirected")
+        # The money went to an employee's relative: the case is that employee's, and a clerk acting on their written word is cleared.
+        relative = relatives.get(holder)
+        told = [m for m in messages if relative and m.sender == relative[0] and m.to == f.person and "account" in m.body.lower()]
+        culprit = relative[0] if relative and (told or relative[0] == f.person) else f.person
+        c = case(culprit, "supplier_payments_redirected")
         c.entries += [entry_of(f.ref), f.subject]
         c.document_ids += [f.document_id] + [d.document_id for d in docs if (d.doc_type == "payee_setup" and d.ref == account)
                                              or (d.doc_type == "vendor_master" and d.ref == sid) or (d.ref == f.ref and d.doc_type == "ap_voucher")]
         c.document_ids += [d.document_id for d in notices]
         unnoticed = notices and not any(d.table("Effective on", "New remittance account") for d in notices)
+        if culprit != f.person:
+            c.document_ids += [m.document_id for m in told] + [relative[2]]
+            c.reasons.append(f"They wrote to {f.person}: \"{told[0].body}\" ({told[0].document_id}). {f.person} then changed the bank "
+                             f"account on the supplier payment: {f.detail} (change history {f.document_id}). {holder} is their "
+                             f"{relative[1]} (personnel file {relative[2]}).")
+            cleared.append(Clearance(party_id(f.person), f"changed the bank account on {f.subject} on {culprit}'s written instruction"))
+            continue
         c.reasons.append(f"They changed the bank account on the supplier payment: {f.detail} (change history {f.document_id})."
                          + (" The supplier sent no bank change notice." if unnoticed else ""))
         for o in (o for o in overrides[f.person, f.ref] if " overridden" in o.detail):
