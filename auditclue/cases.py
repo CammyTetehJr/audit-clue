@@ -55,7 +55,8 @@ def build(con, leads, flags, docs_dir):
              (_inflated_expenses, leads, by_check, entry_of, case, cases), (_self_approved_payments, leads, by_check, docs, case, cleared),
              (_fake_deliveries, by_check, docs, entry_of, case), (_payee_at_employee_home, con, by_check, docs, entry_of, case, cleared),
              (_sales_without_shipment, con, by_check, docs, entry_of, case, cleared), (_counts_amended, by_check, docs, entry_of, case, cleared),
-             (_services_capitalised, con, by_check, docs, entry_of, case, cleared)]
+             (_services_capitalised, con, by_check, docs, entry_of, case, cleared),
+             (_payments_redirected, by_check, docs, entry_of, case)]
     for rule, *args in rules:
         try:
             rule(*args)
@@ -288,3 +289,23 @@ def _services_capitalised(con, by_check, docs, entry_of, case, cleared):
         c.reasons.append(f"They moved {f.detail} (journal voucher {f.document_id}). POL-CAP expenses services and carries costs to "
                          "property and equipment only under a capital request with an asset number.")
         _motive(c, f.person, by_check)
+
+
+def _payments_redirected(by_check, docs, entry_of, case):
+    overrides = defaultdict(list)
+    for f in by_check["override"]:
+        overrides[f.person, f.ref].append(f)
+    supplier_of = {d.ref: party_id(d.value("Supplier")) for d in docs if d.doc_type == "ap_voucher"}
+    for f in by_check["payment_redirected"]:
+        sid, account = supplier_of.get(f.ref), f.detail.split(" to ")[-1].split(",")[0]
+        notices = [d for d in docs if d.doc_type == "vendor_change_history" and d.ref == sid]
+        c = case(f.person, "supplier_payments_redirected")
+        c.entries += [entry_of(f.ref), f.subject]
+        c.document_ids += [f.document_id] + [d.document_id for d in docs if (d.doc_type == "payee_setup" and d.ref == account)
+                                             or (d.doc_type == "vendor_master" and d.ref == sid) or (d.ref == f.ref and d.doc_type == "ap_voucher")]
+        c.document_ids += [d.document_id for d in notices]
+        unnoticed = notices and not any(d.table("Effective on", "New remittance account") for d in notices)
+        c.reasons.append(f"They changed the bank account on the supplier payment: {f.detail} (change history {f.document_id})."
+                         + (" The supplier sent no bank change notice." if unnoticed else ""))
+        for o in (o for o in overrides[f.person, f.ref] if " overridden" in o.detail):
+            c.reasons.append(f"On the same invoice they overrode the {o.detail.lower().split(' overridden')[0]} ({o.document_id}).")

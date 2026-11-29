@@ -228,3 +228,5 @@ confirmed after the fact by the approver, is the look-alike for self-approval.
 - A shared surname between a payee's owner and an employee is not a link: the personnel file's household decides.
 - Sales: a rep who is an owner or officer of the customer in its registry extract, with no disclosure on file, is a
   case even when the customer paid: the customer is theirs to steer. A paying customer with no such link is cleared.
+- Payments: a bank account changed on the supplier payment itself (change history field bank_ref) to an account set up
+  for someone other than the supplier, with no change notice from the supplier, alongside an overridden duplicate check.
