@@ -40,6 +40,7 @@ class Client:
         return out
 
     def pbc(self, transaction_ids, reason=""):
+        _writable("request documents")
         ids = list(dict.fromkeys(transaction_ids))
         already = [i for i in ids if self._cache_path(i).exists()]
         if already:
@@ -78,6 +79,7 @@ class Client:
         return self._call("GET", "accuse")
 
     def accuse(self, name, employee_id, transaction_ids, document_ids, reasoning):
+        _writable("accuse")
         missing = set(document_ids) - self.held_document_ids()
         if missing:
             raise ApiError(f"Documents not held: {sorted(missing)}")
@@ -88,6 +90,7 @@ class Client:
         return resp
 
     def withdraw(self, accusation_id):
+        _writable("withdraw an accusation")
         return self._call("DELETE", f"accuse/{accusation_id}")
 
     def _call(self, method, endpoint, **kwargs):
@@ -99,8 +102,16 @@ class Client:
         if not config.TOKEN:
             raise ApiError("AUDIT_CLUE_TOKEN missing, set it in .env")
         headers = {"Authorization": f"Bearer {config.TOKEN}", **(headers or {})}
+        # A dropped connection is retried only when repeating cannot cost twice: reads, and requests with an idempotency key.
+        repeatable = method == "GET" or "Idempotency-Key" in headers
         for attempt in range(5):
-            r = self.http.request(method, path, headers=headers, **kwargs)
+            try:
+                r = self.http.request(method, path, headers=headers, **kwargs)
+            except httpx.TransportError:
+                if not repeatable or attempt == 4:
+                    raise
+                time.sleep(2 ** attempt)
+                continue
             if r.status_code not in RETRY_STATUSES:
                 return r
             time.sleep(min(float(r.headers.get("Retry-After", 2 ** attempt)), 30))
@@ -115,6 +126,11 @@ class Client:
         record = {"at": datetime.now(timezone.utc).isoformat(), **record}
         with open(self.dir / filename, "a") as f:
             f.write(json.dumps(record) + "\n")
+
+
+def _writable(action):
+    if config.READ_ONLY:
+        raise ApiError(f"Read-only mode (AUDIT_CLUE_READ_ONLY): refusing to {action}")
 
 
 def _check(r):

@@ -35,6 +35,7 @@ cd web && npm install && npm run build && cd ..
 |---|---|
 | `AUDIT_CLUE_TOKEN` | document requests and accusations (team token, valid 48 hours after signup) |
 | `AUDIT_CLUE_DATASET` | `practice` or `final` |
+| `AUDIT_CLUE_READ_ONLY` | `1` blocks every document request, accusation and withdrawal; browsing and budget-0 runs still work |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | narration (default model `gemini-3.8-flash`); templates without a key |
 | `CLICKHOUSE_CLOUD_API_KEY`, `CLICKHOUSE_CLOUD_API_SECRET`, `CLICKHOUSE_SERVICE_ID` | the ClickHouse warehouse |
 
@@ -143,6 +144,10 @@ Budgets are set before the run.
 - Every PBC response is cached in `data/<dataset>/pbc/`. Re-requesting an ID raises an error, because repeats are charged again.
 - Every paid request is logged with its reason in `data/<dataset>/spend.jsonl`.
 - Transaction IDs are validated before they become file names.
+- `AUDIT_CLUE_READ_ONLY=1` refuses anything that spends units or accuses.
+- One run per dataset at a time (a lock file shared by the CLI and the workbench).
+- Dropped connections are retried only where repeating cannot cost twice; an accusation is never retried.
+- A check or case rule that fails on an unfamiliar document is logged and skipped; the rest still run.
 - `Client.accuse` refuses to cite documents we do not hold; `accuse` skips people already accused.
 - `data/`, `.env` and build output are gitignored. No key or token goes in the repo.
 

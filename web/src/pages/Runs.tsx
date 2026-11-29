@@ -58,7 +58,7 @@ function describe(e: RunEvent): ReactNode {
       return <>Received {docs.length} documents for <span className="id">{s(e, "entry")}</span>.</>;
     }
     case "flag":
-      return <><strong>{checkName[s(e, "check")] ?? s(e, "check")}.</strong> {s(e, "detail")}. <DocumentLink id={s(e, "document_id")} label="View document" /></>;
+      return <><strong>{checkName[s(e, "check")] ?? s(e, "check")}.</strong> {s(e, "detail")}. {s(e, "document_id") && <DocumentLink id={s(e, "document_id")} label="View document" />}</>;
     case "case":
       return <><strong>{s(e, "name")}</strong>, {(schemeName[s(e, "scheme")] ?? s(e, "scheme")).toLowerCase()}. <Link to={`/cases/${s(e, "person_id")}/${s(e, "scheme")}`}>Open case</Link></>;
     case "cleared":

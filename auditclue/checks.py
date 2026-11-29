@@ -1,12 +1,15 @@
 """Document checks: each returns flags for one tell learned on Practice (see docs/patterns.md)."""
 
+import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import partial
 
 from .documents import load_all
 from .evidence import extract_messages, rare_messages
 
+log = logging.getLogger(__name__)
 NONE = ("None recorded", "-", "", None)
 PARTY_ID = re.compile(r"\(((?:p|supplier|customer)-\d+)\)")
 MONEY = re.compile(r"USD\s*([\d,]+\.\d{2})")
@@ -224,9 +227,20 @@ def unusual_messages(docs_dir):
             for m in rare_messages(extract_messages(docs_dir))]
 
 
+DOCUMENT_CHECKS = [self_accepted_goods, supplier_paid_to_other_holder, salary_paid_to_other_holder, claim_exceeds_receipts,
+                   bank_detail_changes, manual_overrides, payee_without_address, approval_recorded_by_other,
+                   payee_at_employee_home, created_records, record_changes, count_outside_tolerance]
+
+
 def run_all(docs_dir, standard_cost):
     docs = load_all(docs_dir)
-    return (price_above_standard(docs, standard_cost) + self_accepted_goods(docs) + supplier_paid_to_other_holder(docs)
-            + salary_paid_to_other_holder(docs) + claim_exceeds_receipts(docs) + bank_detail_changes(docs)
-            + manual_overrides(docs) + payee_without_address(docs) + approval_recorded_by_other(docs) + payee_at_employee_home(docs)
-            + created_records(docs) + record_changes(docs) + count_outside_tolerance(docs) + unusual_messages(docs_dir))
+    checks = [partial(price_above_standard, docs, standard_cost), *(partial(c, docs) for c in DOCUMENT_CHECKS),
+              partial(unusual_messages, docs_dir)]
+    flags = []
+    for check in checks:
+        try:
+            flags += check()
+        except Exception as e:  # a document in a shape we have not seen must not stop the other checks
+            log.exception("check %s failed", check.func.__name__)
+            flags.append(Flag("check_failed", "", check.func.__name__, f"{type(e).__name__}: {e}", "", ""))
+    return flags

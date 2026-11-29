@@ -11,6 +11,8 @@ TOKEN = os.getenv("AUDIT_CLUE_TOKEN", "").strip()
 DATASET = os.getenv("AUDIT_CLUE_DATASET", "practice").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip()
+# When set, nothing that spends units or accuses can leave this machine.
+READ_ONLY = os.getenv("AUDIT_CLUE_READ_ONLY", "").strip().lower() in ("1", "true", "yes")
 
 
 def data_dir(dataset: str | None = None) -> Path:

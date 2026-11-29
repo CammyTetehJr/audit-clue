@@ -1,6 +1,7 @@
 """Read downloaded PBC documents as plain text, ordered text cells, and table rows."""
 
 import csv
+import logging
 import re
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
@@ -11,6 +12,7 @@ from pypdf import PdfReader
 SKIPPED_TAGS = {"style", "script", "head", "svg"}
 BLOCK_TAGS = {"p", "div", "tr", "li", "h1", "h2", "h3", "h4", "br", "table", "section"}
 PUNCTUATION_ONLY = re.compile(r"^[.:\s]+$")
+log = logging.getLogger(__name__)
 FILENAME = re.compile(r"^(?P<document_id>doc-[0-9a-f]+)__(?P<doc_type>[a-z_]+)-(?P<ref>.+)\.(?P<ext>\w+)$")
 
 
@@ -107,7 +109,16 @@ def load(path):
 
 
 def load_all(docs_dir):
-    return [d for d in (load(p) for p in sorted(Path(docs_dir).iterdir())) if d]
+    docs = []
+    for path in sorted(Path(docs_dir).iterdir()):
+        try:
+            doc = load(path)
+        except Exception:  # a damaged or unexpected file must not hide the others
+            log.exception("could not read %s", path.name)
+            continue
+        if doc:
+            docs.append(doc)
+    return docs
 
 
 def html_to_cells(html):
