@@ -304,6 +304,11 @@ def _payments_redirected(by_check, docs, entry_of, case, cleared):
         sid, account = supplier_of.get(f.ref), f.detail.split(" to ")[-1].split(",")[0]
         holder = f.detail.rsplit("set up for ", 1)[-1]
         notices = [d for d in docs if d.doc_type == "vendor_change_history" and d.ref == sid]
+        announced = [r for d in notices for r in d.table("Effective on", "New remittance account") if r["New remittance account"] == account]
+        if announced:  # the supplier itself gave notice of this account, e.g. receivables assigned to a factoring bank
+            cleared.append(Clearance(party_id(f.person), f"{f.detail}, as the supplier's notice of {announced[0]['Effective on']} "
+                                                         f"asked: {announced[0].get('Reason given', '')}"))
+            continue
         # The money went to an employee's relative: the case is that employee's, and a clerk acting on their written word is cleared.
         relative = relatives.get(holder)
         told = [m for m in messages if relative and m.sender == relative[0] and m.to == f.person and "account" in m.body.lower()]
