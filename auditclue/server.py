@@ -303,13 +303,17 @@ class RunRequest(BaseModel):
     budget: int = 0
 
 
+_starting = threading.Lock()
+
+
 @app.post("/api/runs")
 def start_run(req: RunRequest):
-    if state.running:
-        raise HTTPException(409, f"Run {state.running} is still going")
-    rec = Recorder(DATASET)
-    rec.emit("run_started", dataset=DATASET, budget=req.budget)  # the run is listed before this request returns
-    state.running = rec.run_id
+    with _starting:  # two clicks at once must not start two runs
+        if state.running:
+            raise HTTPException(409, f"Run {state.running} is still going")
+        rec = Recorder(DATASET)
+        rec.emit("run_started", dataset=DATASET, budget=req.budget)  # the run is listed before this request returns
+        state.running = rec.run_id
 
     def work():
         try:

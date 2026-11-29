@@ -20,6 +20,7 @@ def docs(tmp_path):
     def write(doc_type, ref, body, ext="html"):
         n = len(list(tmp_path.iterdir()))
         (tmp_path / f"doc-{n:04x}__{doc_type}-{ref}.{ext}").write_text(body)
+    write.folder = tmp_path
     write.load = lambda: load_all(tmp_path)
     return write
 
@@ -86,3 +87,19 @@ def test_count_lines_outside_tolerance(docs):
                  ["S00073-05", "Battery cell pack", "1000", "1100"]))  # 10%, needs a recount
     flags = checks.count_outside_tolerance(docs.load())
     assert [f.detail for f in flags] == ["S00073-05 book 1,000 counted 1,100"]
+
+
+def test_a_failing_check_does_not_stop_the_others(docs, monkeypatch):
+    def broken(_docs):
+        raise KeyError("Field we have never seen")
+    monkeypatch.setattr(checks, "DOCUMENT_CHECKS", [broken, checks.self_accepted_goods])
+    docs("purchase_order", "1", labels(**{"No.": "PO-1", "Requested by": "Nora S. Keston (p-00105)"}))
+    docs("goods_receipt", "1", labels(**{"Purchase order": "PO-1", "Accepted by": "Nora S. Keston (p-00105)", "Category": "goods"}))
+    flags = checks.run_all(docs.folder, {})
+    assert {f.check for f in flags} == {"check_failed", "self_accepted_goods"}
+
+
+def test_a_damaged_file_is_skipped(docs):
+    docs("purchase_order", "1", labels(**{"No.": "PO-1"}))
+    docs("claim_form", "2", "%PDF-1.7 not really a pdf", "pdf")
+    assert [d.doc_type for d in docs.load()] == ["purchase_order"]

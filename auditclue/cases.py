@@ -1,5 +1,6 @@
 """Turn leads and document flags into cases. A case needs a document naming the person; everything else is cleared with a reason."""
 
+import logging
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -7,6 +8,7 @@ from dataclasses import dataclass, field
 from .checks import PARTY_ID, party_id
 from .documents import load_all
 
+log = logging.getLogger(__name__)
 COMPANY = re.compile(r"\b(LLC|Ltd|Inc|Co|Corp|Factoring|Bank|Holdings|Partners|Group)\b")
 
 
@@ -48,12 +50,14 @@ def build(con, leads, flags, docs_dir):
         pid, name = split_person(person)
         return cases.setdefault((pid, scheme), Case(pid, name or names.get(pid, ""), scheme))
 
-    _bank_redirects(con, by_check, entry_of, case, cleared)
-    _ghosts(con, by_check, case)
-    _inflated_expenses(leads, by_check, entry_of, case, cases)
-    _self_approved_payments(leads, by_check, docs, case, cleared)
-    _fake_deliveries(by_check, entry_of, case)
-    _payee_at_employee_home(con, by_check, docs, entry_of, case, cleared)
+    rules = [(_bank_redirects, con, by_check, entry_of, case, cleared), (_ghosts, con, by_check, case),
+             (_inflated_expenses, leads, by_check, entry_of, case, cases), (_self_approved_payments, leads, by_check, docs, case, cleared),
+             (_fake_deliveries, by_check, entry_of, case), (_payee_at_employee_home, con, by_check, docs, entry_of, case, cleared)]
+    for rule, *args in rules:
+        try:
+            rule(*args)
+        except Exception:  # one rule tripping on an unexpected document must not cost the other schemes
+            log.exception("case rule %s failed", rule.__name__)
     for c in cases.values():
         c.entries = list(dict.fromkeys(e for e in c.entries if e))[:100]
         c.document_ids = list(dict.fromkeys(c.document_ids))[:20]

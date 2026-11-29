@@ -2,7 +2,8 @@
 
 import pytest
 
-from auditclue import run
+from auditclue import cases, run
+from auditclue.checks import Flag
 from fakes import FakeClient, Recorder
 
 
@@ -39,3 +40,22 @@ def test_a_quarter_of_the_budget_waits_for_follow_ups(pipeline):
     client, rec = pipeline(8)
     first_wave = [e for e in rec.of("planned") if e["scheme"] != "follow_up"]
     assert len(first_wave) <= 6
+
+
+def test_only_one_run_at_a_time(pipeline):
+    with run.exclusive("practice"):
+        with pytest.raises(RuntimeError, match="Another run"):
+            pipeline(0)
+    client, rec = pipeline(0)  # free again once the first run ends
+    assert rec.of("run_finished")
+
+
+def test_a_failing_case_rule_does_not_cost_the_others(book, fixture_dir, monkeypatch):
+    def broken(*args):
+        raise ValueError("document in a new shape")
+    monkeypatch.setattr(cases, "_bank_redirects", broken)
+    docs = fixture_dir / "docs"
+    docs.mkdir(exist_ok=True)
+    flags = [Flag("payee_without_address", "", "ACCT-1", "", "doc-1", "")]
+    found, cleared = cases.build(book.con, [], flags, docs)
+    assert found == [] and isinstance(cleared, list)

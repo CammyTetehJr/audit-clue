@@ -1,5 +1,7 @@
 """Run the pipeline end to end and record every step as an event."""
 
+import fcntl
+from contextlib import contextmanager
 from dataclasses import asdict
 
 from . import cases, checks, config, data
@@ -19,7 +21,23 @@ def standard_cost(con):
     return {item: float(cost) for item, cost in con.execute("SELECT item, standard_cost FROM rec_item_master_list").fetchall()}
 
 
+@contextmanager
+def exclusive(dataset):
+    # One run per dataset, across processes: two runs at once could each pay for the same entry.
+    with open(config.data_dir(dataset) / "run.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError(f"Another run is in progress on the {dataset} dataset") from None
+        yield
+
+
 def run_pipeline(dataset, budget, recorder=None):
+    with exclusive(dataset):
+        return _run(dataset, budget, recorder)
+
+
+def _run(dataset, budget, recorder):
     rec = recorder or Recorder(dataset)
     con = data.connect(dataset)
     client = Client(dataset)
@@ -54,7 +72,7 @@ def run_pipeline(dataset, budget, recorder=None):
     rec.emit("stage", stage="check", documents=sum(1 for _ in docs_dir.iterdir()))
     flags = checks.run_all(docs_dir, standard_cost(con))
     for f in flags:
-        if f.check in CASE_CHECKS:
+        if f.check in CASE_CHECKS or f.check == "check_failed":
             rec.emit("flag", **asdict(f))
 
     rec.emit("stage", stage="cases")

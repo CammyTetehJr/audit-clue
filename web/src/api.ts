@@ -109,6 +109,7 @@ export const checkName: Record<string, string> = {
   approval_recorded_by_other: "Approval recorded in another person's name",
   record_changed: "Value amended after the fact",
   count_outside_tolerance: "Count line outside the 2% tolerance",
+  check_failed: "A check could not read some documents",
 };
 
 export const sentence = (snake: string) => snake.charAt(0).toUpperCase() + snake.slice(1).replace(/_/g, " ");
