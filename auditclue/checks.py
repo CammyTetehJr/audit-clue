@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from functools import partial
 
 from .documents import load_all
-from .evidence import extract_messages, rare_messages
+from .evidence import extract_messages, messages_in, rare_messages
 
 log = logging.getLogger(__name__)
 NONE = ("None recorded", "-", "", None)
@@ -222,6 +222,59 @@ def count_outside_tolerance(docs, tolerance=0.02):
     return flags
 
 
+def sales_released_without_shipment(docs):
+    # POL-REV: goods are revenue on shipment; bill and hold only under a signed customer agreement.
+    dispatched = {d.value("Sales order"): bool(d.table("Delivery note", "Shipped on")) for d in docs if d.doc_type == "dispatch_record"}
+    contracted = {d.ref: bool(d.table("Reference", "Contract type")) for d in docs if d.doc_type == "contract_file"}
+    flags = []
+    for d in docs:
+        released_by, order = d.value("Billing release overridden by"), d.value("Sales order")
+        if d.doc_type != "sales_order" or released_by in NONE or dispatched.get(order) is not False:
+            continue
+        customer = party_id(d.value("Customer"))
+        agreement = "under a customer agreement" if contracted.get(customer) else "with no customer agreement on file"
+        flags.append(Flag("released_without_shipment", released_by, customer or "",
+                          f"{order} for {d.value('Customer')} released for billing with nothing dispatched, {agreement}", d.document_id, d.ref))
+    return flags
+
+
+def count_amended_on_instruction(docs):
+    # POL-STK: a counted quantity changed after the tally, to figures someone else sent the counter.
+    messages = messages_in(docs)
+    flags = []
+    for d in docs:
+        if d.doc_type != "entry_change_history":
+            continue
+        for row in d.table("Changed at", "Changed by"):
+            if row.get("Field") != "counted_quantity" or row["Changed by"] in NONE:
+                continue
+            item, _, quantity = row["New value"].partition(": ")
+            told = [m for m in messages if m.sender != row["Changed by"] and m.to == row["Changed by"]
+                    and re.search(rf"{re.escape(item)}\D{{0,5}}{re.escape(quantity)}\b", m.body)]
+            for m in told[:1]:
+                flags.append(Flag("count_amended_on_instruction", m.sender, row["Changed by"],
+                                  f"{item} count changed from {row['Old value'].partition(': ')[2]} to {quantity} by {row['Changed by']} "
+                                  f"on figures {m.sender} sent on {m.sent}", m.document_id, d.ref))
+    return flags
+
+
+def incentive_plans(docs):
+    # A bonus that pays on the figure the scheme inflates is the motive.
+    flags = []
+    for d in docs:
+        if d.doc_type not in ("bonus_plan_statement", "incentive_statement"):
+            continue
+        person = f"{d.value('Employee')} ({d.value('Person ID')})"
+        for row in d.table("Period", "Target", "Payout"):
+            columns = list(row)
+            measure = columns[columns.index("Target") + 1]  # the figure the plan pays on follows its target
+            credited = f", credited after the period {row['Credited after the period']}" if row.get("Credited after the period") not in NONE else ""
+            flags.append(Flag("incentive_plan", person, row.get("Plan") or d.doc_type,
+                              f"{row.get('Plan') or 'Incentive'} {row['Period']}: target {row['Target']}, {measure.lower()} {row[measure]}, "
+                              f"payout {row['Payout']}{credited}", d.document_id, d.ref))
+    return flags
+
+
 def unusual_messages(docs_dir):
     return [Flag("rare_message", m.sender, m.to, f"{m.sent} {m.subject}: {m.body}", m.document_id, "")
             for m in rare_messages(extract_messages(docs_dir))]
@@ -229,7 +282,8 @@ def unusual_messages(docs_dir):
 
 DOCUMENT_CHECKS = [self_accepted_goods, supplier_paid_to_other_holder, salary_paid_to_other_holder, claim_exceeds_receipts,
                    bank_detail_changes, manual_overrides, payee_without_address, approval_recorded_by_other,
-                   payee_at_employee_home, created_records, record_changes, count_outside_tolerance]
+                   payee_at_employee_home, created_records, record_changes, count_outside_tolerance,
+                   sales_released_without_shipment, count_amended_on_instruction, incentive_plans]
 
 
 def run_all(docs_dir, standard_cost):

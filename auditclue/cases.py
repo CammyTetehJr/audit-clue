@@ -52,7 +52,8 @@ def build(con, leads, flags, docs_dir):
 
     rules = [(_bank_redirects, con, by_check, entry_of, case, cleared), (_ghosts, con, by_check, case),
              (_inflated_expenses, leads, by_check, entry_of, case, cases), (_self_approved_payments, leads, by_check, docs, case, cleared),
-             (_fake_deliveries, by_check, entry_of, case), (_payee_at_employee_home, con, by_check, docs, entry_of, case, cleared)]
+             (_fake_deliveries, by_check, entry_of, case), (_payee_at_employee_home, con, by_check, docs, entry_of, case, cleared),
+             (_sales_without_shipment, by_check, docs, entry_of, case, cleared), (_counts_amended, by_check, docs, entry_of, case, cleared)]
     for rule, *args in rules:
         try:
             rule(*args)
@@ -141,7 +142,10 @@ def _inflated_expenses(leads, by_check, entry_of, case, cases):
 def _self_approved_payments(leads, by_check, docs, case, cleared):
     no_address = {f.subject: f.document_id for f in by_check["payee_without_address"]}
     beneficiary = {_ref(d.ref): (d.value("Beneficiary account"), d.document_id) for d in docs if d.doc_type == "wire_instruction"}
+    held = {_ref(d.ref) for d in docs}
     for lead in (l for l in leads if l.scheme == "self_approval_outside_delegation"):
+        if not held & {_ref(e) for e in lead.entries}:
+            continue  # nothing behind this lead has been read yet, so it is neither a case nor cleared
         hits = [(e, *beneficiary[_ref(e)]) for e in lead.entries if _ref(e) in beneficiary]
         hits = [(e, account, doc) for e, account, doc in hits if account in no_address]
         if not hits:
@@ -195,3 +199,42 @@ def _payee_at_employee_home(con, by_check, docs, entry_of, case, cleared):
         for f in (recorded[k] for k in recorded if k[0] == flag.person):
             c.document_ids.append(f.document_id)
             c.reasons.append(f"They recorded the approval of {entry_of(f.ref)} {f.detail} (journal voucher {f.document_id}).")
+
+
+def _motive(c, person, by_check):
+    # A bonus paid on the figure the scheme inflates.
+    for f in by_check["incentive_plan"]:
+        if party_id(f.person) == party_id(person) and f.document_id not in c.document_ids:
+            c.document_ids.append(f.document_id)
+            c.reasons.append(f"Their pay depends on it: {f.detail} ({f.document_id}).")
+
+
+def _sales_without_shipment(by_check, docs, entry_of, case, cleared):
+    for flag in by_check["released_without_shipment"]:
+        if "under a customer agreement" in flag.detail:
+            cleared.append(Clearance(party_id(flag.person), f"{flag.detail}: POL-REV allows bill and hold under a signed agreement"))
+            continue
+        c = case(flag.person, "sales_without_shipment")
+        c.entries.append(entry_of(flag.ref))
+        c.document_ids += [flag.document_id] + [d.document_id for d in docs if (d.ref == flag.ref and d.doc_type in (
+            "dispatch_record", "entry_change_history", "entry_correspondence")) or (d.doc_type == "contract_file" and d.ref == flag.subject)]
+        c.reasons.append(f"{flag.detail} (release record {flag.document_id}). POL-REV books goods on shipment and allows "
+                         "bill and hold only under a signed customer agreement.")
+        _motive(c, flag.person, by_check)
+
+
+def _counts_amended(by_check, docs, entry_of, case, cleared):
+    amended = defaultdict(list)
+    for f in by_check["count_amended_on_instruction"]:
+        amended[f.person, f.subject, f.ref, f.document_id].append(f)
+    for (person, counter, ref, mail), flags in amended.items():
+        entry = entry_of(ref)
+        c = case(person, "stock_counted_up")
+        c.entries.append(entry)
+        c.document_ids += [mail] + [d.document_id for d in docs if (d.ref == ref and d.doc_type == "entry_change_history")
+                                    or (d.doc_type == "stock_count_sheet" and d.value("Adjustment journal") == entry)]
+        items = "; ".join(f.detail.split(" by ")[0] for f in flags)
+        c.reasons.append(f"After the tally, the counter {counter} changed the counts to figures {person} sent ({mail}): {items}. "
+                         "POL-STK allows an amended count only with the reason on file and a recount keeping both tallies.")
+        _motive(c, person, by_check)
+        cleared.append(Clearance(party_id(counter), f"entered the amended counts for {entry} on figures {person} sent"))

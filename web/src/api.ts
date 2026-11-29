@@ -113,6 +113,9 @@ export const checkName: Record<string, string> = {
   record_changed: "Value amended after the fact",
   count_outside_tolerance: "Count line outside the 2% tolerance",
   check_failed: "A check could not read some documents",
+  released_without_shipment: "Released for billing with nothing shipped",
+  count_amended_on_instruction: "Count changed to figures someone else sent",
+  incentive_plan: "Bonus paid on the figure",
 };
 
 export const sentence = (snake: string) => snake.charAt(0).toUpperCase() + snake.slice(1).replace(/_/g, " ");
