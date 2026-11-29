@@ -26,8 +26,8 @@ Events:
 {events}"""
 
 
-def _gemini(prompt):
-    resp = httpx.post(ENDPOINT.format(model=config.GEMINI_MODEL), headers={"x-goog-api-key": config.GEMINI_API_KEY},
+def generate(prompt, model=None):
+    resp = httpx.post(ENDPOINT.format(model=model or config.GEMINI_MODEL), headers={"x-goog-api-key": config.GEMINI_API_KEY},
                       json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.2}}, timeout=60)
     resp.raise_for_status()
     return resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
@@ -37,7 +37,7 @@ def _ask(prompt, fallback):
     if not config.GEMINI_API_KEY:
         return {"text": fallback, "source": "template"}
     try:
-        return {"text": _gemini(prompt), "source": config.GEMINI_MODEL}
+        return {"text": generate(prompt), "source": config.GEMINI_MODEL}
     except (httpx.HTTPError, KeyError, IndexError) as e:
         return {"text": fallback, "source": f"template ({type(e).__name__})"}
 

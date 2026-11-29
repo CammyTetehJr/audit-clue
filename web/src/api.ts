@@ -51,6 +51,7 @@ export type AccusationBody = { name: string; employee_id: string; transaction_id
 export type Clearance = { subject: string; reason: string };
 export type Narrative = { text: string; source: string; labels?: Record<string, string>; pending?: boolean };
 export type Run = { run_id: string; events: number; budget: number | null; started: string | null; finished: boolean; closed: boolean; summarised: boolean; cases: number | null; cleared: number | null };
+export type AskResult = { question: string; sql: string; columns: string[]; rows: unknown[][]; rows_read: number; elapsed_ms: number };
 export type RunEvent = { seq: number; at: string; kind: string; [key: string]: unknown };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -71,6 +72,8 @@ export const api = {
   cleared: () => request<Clearance[]>("/api/cleared"),
   documentMeta: (id: string) => request<DocumentMeta>(`/api/documents/${id}/meta`),
   runs: () => request<Run[]>("/api/runs"),
+  askExamples: () => request<{ available: boolean; examples: string[] }>("/api/ask/examples"),
+  ask: (question: string) => request<AskResult>("/api/ask", { method: "POST", body: JSON.stringify({ question }) }),
   runSummary: (id: string) => request<Narrative>(`/api/runs/${id}/summary`),
   runLog: (id: string) => request<RunEvent[]>(`/api/runs/${id}/log`),
   startRun: (budget: number) => request<{ run_id: string }>("/api/runs", { method: "POST", body: JSON.stringify({ budget }) }),

@@ -23,4 +23,5 @@ CREATE TABLE IF NOT EXISTS audit_clue.ledger
     approver_id    String
 )
 ENGINE = MergeTree
+PARTITION BY dataset
 ORDER BY (dataset, entry, line);

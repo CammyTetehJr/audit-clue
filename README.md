@@ -64,12 +64,15 @@ cd web && npm install && npm run build && cd ..
 .venv/bin/uvicorn auditclue.server:app --port 8000     # http://localhost:8000
 ```
 
-The workbench has four screens:
+The workbench has five screens:
 
 - **Overview**: cases waiting for review, the latest run's summary, engagement figures.
 - **Cases**: each case with its proof checklist, ledger entries, the people involved and why they are not to blame, and the accusation, reviewed before it is sent. Every document opens beside the case.
 - **Runs**: start a run with a unit budget and follow it live, or replay a past run.
 - **People**: everyone a lead named, as a case, an open lead, or cleared with the reason.
+- **Ask the ledger**: a question in plain English becomes one read-only ClickHouse query over every journal line.
+  The answer shows the rows, the query itself, and ClickHouse's own timing: on the 1,077,766-line Final ledger,
+  most questions read the full ledger in 10 to 300 ms.
 
 Case and run summaries are written by Gemini, restate only recorded facts, and cite the document behind each one.
 Configuration, the command line and operations are in [docs/operations.md](docs/operations.md).
@@ -99,7 +102,7 @@ and no units spent. A browser smoke test covers every screen. See [tests/README.
 |---|---|
 | Cortea | the Audit Clue case, API and documents |
 | Gemini | case and run summaries that cite their sources |
-| ClickHouse | ledger warehouse, loaded straight from the Audit Clue download, with detectors in SQL |
+| ClickHouse | the warehouse behind Ask the ledger: the full ledger and company records, views that parse invoices, payments and sales, and a user that can only read |
 | Aikido | security and dependency scanning, with the findings fixed or reviewed |
 
 Python, DuckDB, FastAPI, React and Vite.

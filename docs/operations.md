@@ -10,7 +10,9 @@ Settings live in `.env` (copy `.env.example`; never commit it).
 | `AUDIT_CLUE_DATASET` | `practice` or `final` |
 | `AUDIT_CLUE_READ_ONLY` | `1` refuses every document request, accusation and withdrawal; browsing and budget-0 runs still work |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | case and run summaries (default `gemini-3.8-flash`); plain templates without a key |
-| `CLICKHOUSE_CLOUD_API_KEY`, `CLICKHOUSE_CLOUD_API_SECRET`, `CLICKHOUSE_SERVICE_ID` | the ClickHouse warehouse |
+| `CLICKHOUSE_CLOUD_API_KEY`, `CLICKHOUSE_CLOUD_API_SECRET`, `CLICKHOUSE_SERVICE_ID` | loading the ClickHouse warehouse |
+| `CLICKHOUSE_HOST`, `CLICKHOUSE_READER_USER`, `CLICKHOUSE_READER_PASSWORD` | Ask the ledger, as a user that can only read |
+| `GEMINI_SQL_MODEL` | the model that writes Ask-the-ledger SQL (default `gemini-3.1-flash-lite`, about 2 s per question) |
 
 The dataset is read when the server starts, so restart it after changing `.env`.
 
@@ -60,17 +62,28 @@ Keep `AUDIT_CLUE_READ_ONLY=1` set whenever the workbench is shown or shared, and
 
 ## ClickHouse warehouse
 
-The ledger is kept in ClickHouse Cloud as `audit_clue.ledger`, with a `dataset` column. ClickHouse reads the gzip
-ledger straight from the Audit Clue download URL, so nothing is uploaded from a laptop.
+ClickHouse Cloud holds the full ledger and the company records for each dataset, and answers Ask the ledger.
+
+| Object | What it is |
+|---|---|
+| `audit_clue.ledger` | every journal line, partitioned by dataset; loaded straight from the Audit Clue download URL |
+| `staff`, `suppliers`, `delegations` | company records, from the local build |
+| `entries`, `invoices`, `payments`, `sales` | views that group lines into entries and parse supplier, invoice and customer from the memo |
+| `auditclue_reader` | the user Ask the ledger runs as: `SELECT` on `audit_clue` only, `readonly = 1`, 10 s and 1,000-row limits |
 
 ```bash
 .venv/bin/pip install clickhousectl==0.6.1     # operations tool, not an app dependency
-clickhouse/load.sh practice                    # replaces that dataset's rows and prints a reconciliation
+clickhouse/load.sh final                       # ledger, records and views; replaces that dataset and reconciles
+AUDIT_CLUE_LIVE_TESTS=1 .venv/bin/python -m pytest tests/test_warehouse_live.py   # reader is read-only, examples answer
 ```
 
-`schema.sql` and `load_ledger.sql` define the table and the load; `rekeyed_paid_twice.sql` is the paid-twice
-detector in SQL and returns the same result as the local pipeline. The Practice ledger (107,930 lines) loads in
-about 5 seconds.
+A reload replaces the dataset's partition and inserts again, so it never races a background delete. The Final ledger
+(1,077,766 lines) loads in about 5 seconds and reconciles to the local copy; `rekeyed_paid_twice.sql` is the
+paid-twice detector in SQL.
+
+Ask the ledger sends the question, the table descriptions and four verified example queries to Gemini, which returns
+one `SELECT`. Anything else is refused before it reaches ClickHouse. If ClickHouse rejects the query, Gemini gets one
+attempt to repair it from the error. The answer always shows the query that produced it.
 
 The service accepts connections only from addresses on its allow list. From a new network, add yours first:
 

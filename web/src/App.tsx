@@ -1,4 +1,4 @@
-import { FolderSearch, LayoutDashboard, PlayCircle, Users } from "lucide-react";
+import { FolderSearch, LayoutDashboard, MessageSquareText, PlayCircle, Users } from "lucide-react";
 import { createContext, useContext, useEffect, useRef } from "react";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { Overview, sentence } from "./api";
@@ -6,6 +6,7 @@ import { RunIndicator } from "./components/RunIndicator";
 import { useToast } from "./components/ui";
 import { invalidate } from "./data";
 import { useOverviewData } from "./hooks";
+import { Ask } from "./pages/Ask";
 import { Cases } from "./pages/Cases";
 import { Home } from "./pages/Home";
 import { People } from "./pages/People";
@@ -50,6 +51,7 @@ export function App() {
             <NavLink to="/cases"><FolderSearch size={17} /> Cases <span className="count">{overview?.cases ?? ""}</span></NavLink>
             <NavLink to="/runs"><PlayCircle size={17} /> Runs</NavLink>
             <NavLink to="/people"><Users size={17} /> People</NavLink>
+            <NavLink to="/ask"><MessageSquareText size={17} /> Ask the ledger</NavLink>
           </nav>
           <div className="sidebar-foot">
             {overview?.run_progress ? <RunIndicator progress={overview.run_progress} /> : null}
@@ -66,6 +68,7 @@ export function App() {
             <Route path="/runs" element={<Runs />} />
             <Route path="/runs/:runId" element={<Runs />} />
             <Route path="/people" element={<People />} />
+            <Route path="/ask" element={<Ask />} />
             <Route path="/cleared" element={<Navigate to="/people?status=cleared" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

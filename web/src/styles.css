@@ -229,3 +229,21 @@ label.label { display: grid; gap: 6px; color: var(--text-2); font-size: 13px; }
 .run-indicator small { color: var(--text-2); }
 .waiting { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
 .step .now { color: var(--text-2); font-size: 12.5px; }
+
+/* Ask the ledger */
+.ask-form { padding: 16px 18px; display: grid; gap: 14px; }
+.ask-input { flex: 1; height: 40px; font-size: 15px; }
+.ask-form .btn { height: 40px; }
+.ask-examples { display: grid; gap: 6px; justify-items: start; }
+.ask-history { display: grid; gap: 4px; padding: 12px 18px; justify-items: start; }
+.link-button { background: none; border: 0; padding: 2px 0; color: var(--text-2); text-align: left; cursor: pointer; }
+.link-button:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.ask-head h2 { max-width: 60ch; }
+.ask-stats { color: var(--text-2); font-size: 13px; white-space: nowrap; }
+.ask-stats strong { color: var(--text); font-family: var(--mono); font-weight: 500; }
+.ask-table { max-height: 520px; overflow: auto; }
+.ask-table th { position: sticky; top: 0; background: var(--surface); }
+.ask-sql { border-top: 1px solid var(--border); padding: 12px 18px; }
+.ask-sql summary { cursor: pointer; color: var(--text-3); font-size: 12.5px; }
+.ask-sql pre { margin: 10px 0 0; font-family: var(--mono); font-size: 12.5px; color: var(--text-2); white-space: pre-wrap; line-height: 1.55; }
+@media (max-width: 760px) { .ask-head { flex-wrap: wrap; } .ask-stats { white-space: normal; } }

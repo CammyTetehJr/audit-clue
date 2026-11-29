@@ -13,9 +13,9 @@ from dataclasses import asdict
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from . import cases, checks, config, data, narrate, proof
+from . import ask, cases, checks, config, data, narrate, proof, warehouse
 from .api import ApiError, Client
 from .detectors import run_all
 from .documents import FILENAME, load
@@ -390,6 +390,25 @@ def run_summary(run_id: str):
         _in_background(("run", run_id), _write_run_summary, run_id)
         writing = True
     return {**_with_labels(narrate.run_summary_template(events)), "pending": bool(config.GEMINI_API_KEY) and writing}
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+
+
+@app.get("/api/ask/examples")
+def ask_examples():
+    return {"available": warehouse.configured() and bool(config.GEMINI_API_KEY),
+            "examples": [question for question, _ in ask.EXAMPLES]}
+
+
+@app.post("/api/ask")
+def ask_ledger(req: AskRequest):
+    # Gemini writes one read-only query; ClickHouse runs it over the full ledger as a user that can only SELECT.
+    try:
+        return ask.ask(req.question)
+    except ask.AskError as e:
+        raise HTTPException(400, str(e))
 
 
 class AccuseRequest(BaseModel):
