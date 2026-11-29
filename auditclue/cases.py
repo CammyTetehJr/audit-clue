@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from .checks import PARTY_ID, party_id
 from .documents import load_all
+from .evidence import registry_extract
 
 log = logging.getLogger(__name__)
 COMPANY = re.compile(r"\b(LLC|Ltd|Inc|Co|Corp|Factoring|Bank|Holdings|Partners|Group)\b")
@@ -53,7 +54,7 @@ def build(con, leads, flags, docs_dir):
     rules = [(_bank_redirects, con, by_check, entry_of, case, cleared), (_ghosts, con, by_check, case),
              (_inflated_expenses, leads, by_check, entry_of, case, cases), (_self_approved_payments, leads, by_check, docs, case, cleared),
              (_fake_deliveries, by_check, docs, entry_of, case), (_payee_at_employee_home, con, by_check, docs, entry_of, case, cleared),
-             (_sales_without_shipment, by_check, docs, entry_of, case, cleared), (_counts_amended, by_check, docs, entry_of, case, cleared),
+             (_sales_without_shipment, con, by_check, docs, entry_of, case, cleared), (_counts_amended, by_check, docs, entry_of, case, cleared),
              (_services_capitalised, con, by_check, docs, entry_of, case, cleared)]
     for rule, *args in rules:
         try:
@@ -210,13 +211,35 @@ def _motive(c, person, by_check):
             c.reasons.append(f"Their pay depends on it: {f.detail} ({f.document_id}).")
 
 
-def _sales_without_shipment(by_check, docs, entry_of, case, cleared):
+def _undisclosed_interests(con, docs):
+    # Staff named as owner or officer of a party in a registry extract, with no disclosure for it on file.
+    staff = dict(con.execute("SELECT name, person_id FROM staff").fetchall())
+    disclosed = {(p, s) for p, s in con.execute("SELECT person_id, supplier FROM disclosures").fetchall()}
+    return {(staff[f.value], f.subject): (f.relation, f.document_id)
+            for d in docs if d.doc_type == "registry_extract" for f in registry_extract(d)
+            if f.relation in ("owner", "officer") and f.value in staff and (staff[f.value], f.subject) not in disclosed}
+
+
+def _sales_without_shipment(con, by_check, docs, entry_of, case, cleared):
     credited = {party_id(f.person): f for f in by_check["bonus_met_on_credited_sales"]}
+    interests = _undisclosed_interests(con, docs)
+    customers = {party_id(d.value("Customer")): d.value("Customer").rsplit(" (", 1)[0] for d in docs if d.doc_type == "sales_order" and d.value("Customer")}
     for flag in by_check["released_without_shipment"]:
         if "under a customer agreement" in flag.detail:
             cleared.append(Clearance(party_id(flag.person), f"{flag.detail}: POL-REV allows bill and hold under a signed agreement"))
             continue
         bonus = credited.get(party_id(flag.person))
+        interest = interests.get((party_id(flag.person), customers.get(flag.subject)))
+        if not bonus and interest:
+            c = case(flag.person, "sales_without_shipment")
+            c.entries.append(entry_of(flag.ref))
+            c.document_ids += [flag.document_id, interest[1]] + [d.document_id for d in docs if (d.ref == flag.ref and d.doc_type in (
+                "dispatch_record", "entry_correspondence")) or (d.doc_type == "contract_file" and d.ref == flag.subject)]
+            c.reasons.append(f"{flag.detail} (release record {flag.document_id}). The registry lists them as {interest[0]} of "
+                             f"{customers[flag.subject]} ({interest[1]}), and the disclosures register (records zip disclosures/all.csv) "
+                             "has no disclosure for it.")
+            _motive(c, flag.person, by_check)
+            continue
         if not bonus:
             cleared.append(Clearance(party_id(flag.person), f"{flag.detail}, but none of it was credited back for a bonus to depend on: "
                                                             "a customer bill and hold, held without the signed agreement POL-REV asks for"))

@@ -3,7 +3,7 @@
 from auditclue import cases, checks
 from auditclue.cases import Case, _pattern_entries
 from auditclue.detectors.base import Lead
-from test_checks import count_change, docs, incentive, release, transfer  # noqa: F401 (docs is a fixture)
+from test_checks import count_change, docs, incentive, labels, release, table, transfer  # noqa: F401 (docs is a fixture)
 
 
 def lead(scheme, entries, person=None):
@@ -87,3 +87,23 @@ def test_transfer_under_a_capital_request_is_cleared(book, docs):
     transfer(docs, "802", "Ines B. Corrow (p-00900)", "Owen R. Halsey (p-00901)", "workflow", "Capital request CX-1 (press line): installation")
     found, cleared = build(book, docs.folder)
     assert found == [] and [c.subject for c in cleared] == ["p-00900"]
+
+
+def registry(docs, entity, officer):
+    docs("registry_extract", "REG-1", labels(Entity=entity, **{"Registered address": "1 Quay Road; Dunmore"})
+         + table(["Name", "Holding"], ["Ada P. Corran", "100 percent"]) + table(["Name", "Role"], [officer, "authorised signatory"]))
+
+
+def test_rep_who_signs_for_the_customer_is_a_case_even_when_nothing_was_credited(book, docs):
+    release(docs, "505", "SO-5", "customer-000009", by="Selma V. Hollins (p-00030)")
+    registry(docs, "Talvik Mining LLC", "Selma V. Hollins")
+    found, _ = build(book, docs.folder)
+    assert [(c.person_id, c.scheme) for c in found] == [("p-00030", "sales_without_shipment")]
+    assert "no disclosure" in found[0].reasons[0]
+
+
+def test_officer_of_another_company_is_still_cleared(book, docs):
+    release(docs, "506", "SO-6", "customer-000009", by="Selma V. Hollins (p-00030)")
+    registry(docs, "Orlan Minerals Co", "Selma V. Hollins")
+    found, cleared = build(book, docs.folder)
+    assert found == [] and [c.subject for c in cleared] == ["p-00030"]
