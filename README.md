@@ -13,10 +13,10 @@ and a wrong accusation counts against you.
 | Step | What happens | Cost |
 |---|---|---|
 | Detect | Ledger tells per scheme, each naming the one entry worth requesting | free |
-| Plan | Every person's first lead before anyone's second, every scheme's best before its next; a quarter of the budget is held back | free |
+| Plan | Every person's first lead before anyone's second, people several schemes point at first, every scheme's best before its next; a quarter of the budget is held back | free |
 | Investigate | Requests the planned entries, then one payroll entry for each person a document names who has no case yet (it brings their personnel file) | 1 unit per entry |
 | Check | Reads the documents for tells: an account held by someone else, goods accepted by the person who ordered them, a claim above its receipts, a payee at an employee's home, an approval recorded in another's name | free |
-| Decide | A case needs a document naming the person. Look-alikes the company's policies allow are cleared with the reason | free |
+| Decide | A case needs a document naming the person, and cites every ledger entry of the pattern behind it. Look-alikes the company's policies allow are cleared with the reason | free |
 
 Three rules run through every step:
 
