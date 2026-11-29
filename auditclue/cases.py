@@ -59,10 +59,18 @@ def build(con, leads, flags, docs_dir):
         except Exception:  # one rule tripping on an unexpected document must not cost the other schemes
             log.exception("case rule %s failed", rule.__name__)
     for c in cases.values():
-        c.entries = list(dict.fromkeys(e for e in c.entries if e))[:100]
+        c.entries = list(dict.fromkeys(e for e in c.entries + _pattern_entries(c, leads) if e))[:100]
         c.document_ids = list(dict.fromkeys(c.document_ids))[:20]
         c.reasons = list(dict.fromkeys(c.reasons))
     return list(cases.values()), cleared
+
+
+def _pattern_entries(case, leads):
+    # Ledger entries cost nothing to cite and one in the scheme makes the accusation count, so cite the pattern behind the case.
+    own = set(case.entries)
+    linked = [l for l in leads if own & set(l.entries)]
+    named = [l for l in leads if case.person_id in l.people and l not in linked]
+    return [e for l in linked + named for e in l.entries]
 
 
 def _ref(entry_or_ref):

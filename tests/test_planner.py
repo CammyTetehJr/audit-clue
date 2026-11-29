@@ -39,3 +39,9 @@ def test_follow_up_requests_a_payroll_entry_for_the_personnel_file(book):
     assert len(requests) == 1 and requests[0].scheme == "follow_up"
     assert follow_ups(book.con, ["p-00083"], {requests[0].entry}, budget=5) == []  # already held
     assert follow_ups(book.con, ["p-00083"], set(), budget=0) == []
+
+
+def test_people_several_schemes_point_at_come_first():
+    # A lone expense lead scores higher, but someone named by two independent schemes is the better first unit.
+    leads = [lead("claims", "GJ-E", 3.0, "p-lone"), lead("stock", "GJ-S", 2.0, "p-both"), lead("wires", "GJ-W", 1.0, "p-both")]
+    assert [r.entry for r in plan(leads, set(), 1)] == ["GJ-S"]

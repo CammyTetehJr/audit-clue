@@ -1,6 +1,6 @@
-"""Pick which entries to request: breadth first across schemes, one entry per lead, never one we already hold."""
+"""Pick which entries to request: breadth first across people and schemes, strongest people first, one entry per lead, never one we already hold."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 
@@ -13,12 +13,21 @@ class Request:
 
 
 def breadth_first(leads):
-    # Every person's first lead before anyone's second; within that, every scheme's best before its next best.
-    seen_person, seen_scheme, keyed = Counter(), Counter(), []
+    # Every person's first lead before anyone's second; people several schemes point at before people one does;
+    # then every scheme's best before its next best.
+    schemes = defaultdict(set)
+    for lead in leads:
+        for pid in lead.people:
+            schemes[pid].add(lead.scheme)
+    tells = lambda lead: max((len(schemes[p]) for p in lead.people), default=1)
+    seen_person, tiered = Counter(), []
     for lead in sorted(leads, key=lambda l: -l.score):
-        tier = seen_person[tuple(lead.people) or id(lead)]
-        keyed.append(((tier, seen_scheme[tier, lead.scheme], -lead.score, len(keyed)), lead))
-        seen_person[tuple(lead.people) or id(lead)] += 1
+        who = tuple(lead.people) or id(lead)
+        tiered.append((seen_person[who], -tells(lead), -lead.score, len(tiered), lead))
+        seen_person[who] += 1
+    seen_scheme, keyed = Counter(), []
+    for tier, strength, score, order, lead in sorted(tiered, key=lambda t: t[:4]):
+        keyed.append(((tier, strength, seen_scheme[tier, lead.scheme], score, order), lead))
         seen_scheme[tier, lead.scheme] += 1
     return [lead for _, lead in sorted(keyed, key=lambda k: k[0])]
 

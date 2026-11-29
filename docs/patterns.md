@@ -170,6 +170,11 @@ write-offs (no such memo), customers paid by the company, payroll employees miss
 
 The planner is breadth first: the best lead of every scheme before the second of any, so the first units show
 which schemes are real before going deeper.
+Within each round, people named by two or more independent schemes go first: one unit on them is likelier to end
+in an accusation than one on a lone expense or wire lead, the schemes richest in look-alikes.
+
+Accusations cite the whole ledger pattern behind a case (up to 100 entries): citing costs nothing, and only one cited
+entry has to be part of the scheme for the accusation to count.
 
 ## Rehearsal lessons (Practice from an empty document folder)
 
