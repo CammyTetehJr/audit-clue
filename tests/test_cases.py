@@ -3,7 +3,7 @@
 from auditclue import cases, checks
 from auditclue.cases import Case, _pattern_entries
 from auditclue.detectors.base import Lead
-from test_checks import count_change, docs, incentive, labels, release, table, transfer  # noqa: F401 (docs is a fixture)
+from test_checks import count_change, docs, incentive, labels, redirect, release, table, transfer  # noqa: F401 (docs is a fixture)
 
 
 def lead(scheme, entries, person=None):
@@ -107,3 +107,10 @@ def test_officer_of_another_company_is_still_cleared(book, docs):
     registry(docs, "Orlan Minerals Co", "Selma V. Hollins")
     found, cleared = build(book, docs.folder)
     assert found == [] and [c.subject for c in cleared] == ["p-00030"]
+
+
+def test_redirected_payment_is_a_case_with_the_override(book, docs):
+    redirect(docs, "901", "Rhea P. Collet")
+    found, _ = build(book, docs.folder)
+    assert [(c.person_id, c.scheme) for c in found] == [("p-00950", "supplier_payments_redirected")]
+    assert any("overrode the duplicate check" in r for r in found[0].reasons)

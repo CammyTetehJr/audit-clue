@@ -152,6 +152,25 @@ def manual_overrides(docs):
             for d in docs for label in labels if d.value(label) not in NONE]
 
 
+def payment_redirected(docs):
+    # A supplier payment whose bank account was changed on the payment itself, to an account set up for someone else.
+    holders, supplier = _holders(docs), {d.ref: d.value("Supplier") for d in docs if d.doc_type == "ap_voucher"}
+    flags = []
+    for d in docs:
+        if d.doc_type != "entry_change_history":
+            continue
+        for row in d.table("Changed at", "Changed by"):
+            if row.get("Field") != "bank_ref" or row["Changed by"] in NONE:
+                continue
+            name = (supplier.get(d.ref) or "").rsplit(" (", 1)[0]
+            holder = holders.get(row["New value"])
+            if holder and name and holder != name:
+                flags.append(Flag("payment_redirected", row["Changed by"], row["Record"],
+                                  f"{row['Changed at']} payment {row['Record']} to {name} moved from {row['Old value']} to "
+                                  f"{row['New value']}, set up for {holder}", d.document_id, d.ref))
+    return flags
+
+
 def payee_without_address(docs):
     return [Flag("payee_without_address", "", d.ref, d.value("Payee name as keyed") or "", d.document_id, d.ref)
             for d in docs if d.doc_type == "payee_setup" and d.value("Address as keyed") in NONE]
@@ -361,7 +380,7 @@ def unusual_messages(docs_dir):
 DOCUMENT_CHECKS = [self_accepted_goods, supplier_paid_to_other_holder, salary_paid_to_other_holder, claim_exceeds_receipts,
                    bank_detail_changes, manual_overrides, payee_without_address, approval_recorded_by_other,
                    payee_at_employee_home, created_records, record_changes, count_outside_tolerance,
-                   sales_released_without_shipment, count_amended_on_instruction, capitalised_without_request, bonus_met_on_credited_sales, incentive_plans, coverage]
+                   sales_released_without_shipment, count_amended_on_instruction, capitalised_without_request, bonus_met_on_credited_sales, payment_redirected, incentive_plans, coverage]
 
 
 def run_all(docs_dir, standard_cost):

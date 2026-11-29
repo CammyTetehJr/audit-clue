@@ -229,3 +229,21 @@ def test_bonus_still_met_after_credits_is_not_flagged(docs):
 def test_nothing_credited_back_is_not_flagged(docs):
     incentive(docs, "1050000.00", "0.00")
     assert checks.bonus_met_on_credited_sales(docs.load()) == []
+
+
+def redirect(docs, ref, holder):
+    docs("ap_voucher", ref, labels(Supplier="Kelso Freight Co (supplier-00031)", **{"Duplicate check overridden by": "Lior B. Haskett (p-00950)"}))
+    docs("entry_change_history", ref, "Changed at,Changed by,Record,Record type,Field,Old value,New value\n"
+         "2025-10-23 11:17,Lior B. Haskett (p-00950),GJ-2025-0009001,payments,bank_ref,ACCT-1,ACCT-2\n", ext="csv")
+    docs("payee_setup", "ACCT-2", labels(**{"Payee name as keyed": holder, "Address as keyed": "8 Mill Row; Dunmore"}))
+
+
+def test_payment_moved_to_an_account_set_up_for_someone_else(docs):
+    redirect(docs, "901", "Rhea P. Collet")
+    [flag] = checks.payment_redirected(docs.load())
+    assert (flag.person, flag.subject) == ("Lior B. Haskett (p-00950)", "GJ-2025-0009001") and "Rhea P. Collet" in flag.detail
+
+
+def test_payment_moved_to_the_suppliers_own_new_account_is_not_flagged(docs):
+    redirect(docs, "902", "Kelso Freight Co")
+    assert checks.payment_redirected(docs.load()) == []
