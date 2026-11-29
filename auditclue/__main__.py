@@ -8,6 +8,7 @@ from rich.table import Table
 from . import cases, checks, config, data, risk
 from .api import Client
 from .detectors import run_all
+from .documents import load_all
 from .planner import plan
 from .run import run_pipeline, standard_cost
 
@@ -79,6 +80,12 @@ def show_cases(args):
     _table(f"{len(cleared)} cleared", ("subject", "reason"), [(c.subject, c.reason) for c in cleared])
 
 
+def show_coverage(args):
+    flags = checks.coverage(load_all(config.data_dir(args.dataset) / "docs"))
+    _table(f"{len(flags)} coverage warnings", ("warning", "document type", "detail", "example"),
+           [(f.check.replace("document_", ""), f.subject, f.detail, f.document_id) for f in flags])
+
+
 def accuse(args):
     con = data.connect(args.dataset)
     client = Client(args.dataset)
@@ -126,6 +133,7 @@ def main():
         sub.add_argument("--budget", type=int, default=20)
         sub.set_defaults(run=fn)
     commands.add_parser("cases", help="build cases from held documents (free)").set_defaults(run=show_cases)
+    commands.add_parser("coverage", help="held documents no check reads, or missing fields a check relies on (free)").set_defaults(run=show_coverage)
     ranking = commands.add_parser("risk", help="people ranked by independent ledger and document tells (free)")
     ranking.add_argument("--top", type=int, default=25)
     ranking.set_defaults(run=show_risk)

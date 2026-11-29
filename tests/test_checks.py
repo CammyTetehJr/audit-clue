@@ -107,7 +107,7 @@ def test_a_damaged_file_is_skipped(docs):
 
 def mail(*messages):
     # Final layout: every field labelled.
-    return "".join(f"<p>From:</p><p>{s}</p><p>Sent:</p><p>{t}</p><p>To:</p><p>{to}</p><p>Subject:</p><p>{subj}</p><p>{body}</p>"
+    return labels(**{"Messages found": len(messages)}) + "".join(f"<p>From:</p><p>{s}</p><p>Sent:</p><p>{t}</p><p>To:</p><p>{to}</p><p>Subject:</p><p>{subj}</p><p>{body}</p>"
                    for s, t, to, subj, body in messages)
 
 
@@ -166,3 +166,27 @@ def test_incentive_plan_reports_the_figure_it_pays_on(docs):
          "Site stock result plan,2025,50000.00,190000.00,5000.00,None recorded\n", ext="csv")
     [flag] = checks.incentive_plans(docs.load())
     assert flag.person == "Mara T. Ellwood (p-00700)" and "variance for the period 190000.00" in flag.detail
+
+
+def test_coverage_names_document_types_no_check_reads(docs):
+    docs("asset_register", "701", labels(Asset="FA-1"))
+    [flag] = checks.coverage(docs.load())
+    assert (flag.check, flag.subject) == ("document_unread", "asset_register")
+
+
+def test_coverage_warns_when_a_field_a_check_relies_on_is_missing(docs):
+    docs("goods_receipt", "702", labels(**{"Purchase order": "PO-1", "Received by": "Lena O. Farrow (p-00800)", "Category": "goods", "Supplier": "Ardent Gears Co"}))
+    [flag] = checks.coverage(docs.load())
+    assert (flag.check, flag.subject) == ("document_shape_changed", "goods_receipt") and "Accepted by" in flag.detail
+
+
+def test_coverage_warns_when_mail_is_found_but_cannot_be_read(docs):
+    docs("entry_correspondence", "703", labels(**{"Messages found": "2"}) + "<p>Sender: someone</p><p>Body in a new layout</p>")
+    [flag] = checks.coverage(docs.load())
+    assert flag.check == "document_shape_changed" and "messages" in flag.detail
+
+
+def test_coverage_is_quiet_on_documents_it_can_read(docs):
+    count_change(docs, "704", "800")
+    release(docs, "705", "SO-5", "customer-000009")
+    assert checks.coverage(docs.load()) == []

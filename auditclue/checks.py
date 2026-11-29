@@ -275,6 +275,53 @@ def incentive_plans(docs):
     return flags
 
 
+# What the checks and rules rely on in each document type: labels, and tables as tuples of column headers.
+READS = {
+    "account_holder": ["Account holder"],
+    "bonus_plan_statement": ["Employee", "Person ID", ("Period", "Target", "Payout")],
+    "claim_form": ["Total claimed", "Person ID", ("Line", "Category")],
+    "contract_file": [("Reference", "Contract type")],
+    "dispatch_record": ["Sales order", ("Delivery note", "Shipped on")],
+    "entry_change_history": [("Changed at", "Changed by")],
+    "entry_correspondence": ["Messages found"],
+    "expense_receipt": [],
+    "goods_receipt": ["Purchase order", "Accepted by", "Category", "Supplier"],
+    "incentive_statement": ["Employee", "Person ID", ("Period", "Target", "Payout")],
+    "journal_voucher": ["Approved by", "Approval recorded by"],
+    "payee_setup": ["Payee name as keyed", "Address as keyed"],
+    "payment_instruction": ["Beneficiary account", "Supplier"],
+    "payslip": ["Employee", "Person ID", "Paid to account"],
+    "personnel_file": ["Employee", "Person ID", "Home address"],
+    "purchase_order": ["No.", "Requested by", "Supplier", ("Item", "Unit price")],
+    "registry_extract": [],
+    "sales_order": ["Sales order", "Customer"],
+    "stock_count_sheet": ["Counted by", "Adjustment journal", ("Item", "Book quantity", "Counted quantity")],
+    "vendor_master": [("Supplier ID", "Remittance account")],
+    "wire_instruction": ["Beneficiary account"],
+}
+
+
+def coverage(docs):
+    # Documents no check reads, and fields a check relies on that a document no longer has: a silent miss made visible.
+    flags, unread, missing = [], defaultdict(list), defaultdict(list)
+    for d in docs:
+        if d.doc_type not in READS:
+            unread[d.doc_type].append(d)
+            continue
+        for field in READS[d.doc_type]:
+            found = any(all(h in row for h in field) for row in d.rows) if isinstance(field, tuple) else d.value(field) is not None
+            if not found and d.path.suffix != ".pdf":
+                missing[d.doc_type, " / ".join(field) if isinstance(field, tuple) else field].append(d)
+        if d.doc_type == "entry_correspondence" and (number(d.value("Messages found")) or 0) > 0 and not messages_in([d]):
+            missing[d.doc_type, "messages (none could be read)"].append(d)
+    for doc_type, held in sorted(unread.items()):
+        flags.append(Flag("document_unread", "", doc_type, f"{len(held)} held, no check reads this type", held[0].document_id, held[0].ref))
+    for (doc_type, field), held in sorted(missing.items()):
+        total = sum(d.doc_type == doc_type for d in docs)
+        flags.append(Flag("document_shape_changed", "", doc_type, f"{field} not found in {len(held)} of {total}", held[0].document_id, held[0].ref))
+    return flags
+
+
 def unusual_messages(docs_dir):
     return [Flag("rare_message", m.sender, m.to, f"{m.sent} {m.subject}: {m.body}", m.document_id, "")
             for m in rare_messages(extract_messages(docs_dir))]
@@ -283,7 +330,7 @@ def unusual_messages(docs_dir):
 DOCUMENT_CHECKS = [self_accepted_goods, supplier_paid_to_other_holder, salary_paid_to_other_holder, claim_exceeds_receipts,
                    bank_detail_changes, manual_overrides, payee_without_address, approval_recorded_by_other,
                    payee_at_employee_home, created_records, record_changes, count_outside_tolerance,
-                   sales_released_without_shipment, count_amended_on_instruction, incentive_plans]
+                   sales_released_without_shipment, count_amended_on_instruction, incentive_plans, coverage]
 
 
 def run_all(docs_dir, standard_cost):

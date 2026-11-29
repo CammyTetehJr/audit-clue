@@ -43,6 +43,7 @@ For frontend work with hot reload, keep the server running and use `cd web && np
 | `investigate --budget N` | run the pipeline, recorded like a workbench run | 1 unit per entry |
 | `cases` | build cases from held documents | free |
 | `risk [--top N]` | people ranked by independent ledger and document tells | free |
+| `coverage` | held document types no check reads, and fields a check relies on that a document lacks | free |
 | `accuse` | show every accusation that would be sent; `--submit` sends them | free without `--submit` |
 | `pbc ID [--reason TEXT]` | request one entry by hand | 1 unit per ID |
 | `usage`, `accusations` | units spent, accusations standing | free |
@@ -55,6 +56,7 @@ For frontend work with hot reload, keep the server running and use `cd web && np
 4. Read the free leads first: `detect`, `plan --budget 40`, `risk`.
 5. Run in waves: start with about 40 units, review the cases and the top of `risk`, then run again. The cache makes a
    second run continue where the first stopped. Stop when a wave of about 20 units adds no case.
+   After each wave run `coverage`: a missing field means a check may be silently blind to a new document layout.
 6. Accuse from the case file: review what will be sent, then confirm. Accusations on a scored engagement stand until
    withdrawn.
 
