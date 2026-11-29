@@ -18,7 +18,7 @@ def test_stock_counts_that_only_find_more(book):
 
 def test_services_carried_as_assets_but_not_own_labour(book):
     leads = reporting.services_capitalised(book.con)
-    assert named(leads) == {"p-00020"}
+    assert named(leads) == {"p-00020"}  # own labour is allowed and a reversed transfer was corrected
 
 
 def test_sales_without_shipment_only_outside_finance(book):

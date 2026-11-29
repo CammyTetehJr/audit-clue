@@ -274,6 +274,21 @@ def capitalised_without_request(docs):
     return flags
 
 
+def bonus_met_on_credited_sales(docs):
+    # A sales bonus that cleared its target only through invoices credited back after the period.
+    flags = []
+    for d in docs:
+        if d.doc_type != "incentive_statement":
+            continue
+        for row in d.table("Period", "Target", "Booked", "Credited after the period"):
+            target, booked, credited = (number(row[k]) for k in ("Target", "Booked", "Credited after the period"))
+            if credited and booked >= target > booked - credited:
+                flags.append(Flag("bonus_met_on_credited_sales", f"{d.value('Employee')} ({d.value('Person ID')})", row["Period"],
+                                  f"{row['Period']}: booked {booked:,.2f} against a target of {target:,.2f}; {credited:,.2f} was credited "
+                                  f"back after the period, leaving {booked - credited:,.2f}, below target", d.document_id, d.ref))
+    return flags
+
+
 def incentive_plans(docs):
     # A bonus that pays on the figure the scheme inflates is the motive.
     flags = []
@@ -346,7 +361,7 @@ def unusual_messages(docs_dir):
 DOCUMENT_CHECKS = [self_accepted_goods, supplier_paid_to_other_holder, salary_paid_to_other_holder, claim_exceeds_receipts,
                    bank_detail_changes, manual_overrides, payee_without_address, approval_recorded_by_other,
                    payee_at_employee_home, created_records, record_changes, count_outside_tolerance,
-                   sales_released_without_shipment, count_amended_on_instruction, capitalised_without_request, incentive_plans, coverage]
+                   sales_released_without_shipment, count_amended_on_instruction, capitalised_without_request, bonus_met_on_credited_sales, incentive_plans, coverage]
 
 
 def run_all(docs_dir, standard_cost):

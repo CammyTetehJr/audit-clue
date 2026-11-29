@@ -28,11 +28,13 @@ def stock_count_gains(con, min_gains=3, outlier=10):
 def services_capitalised(con):
     # POL-CAP: services are expensed, so a journal moving them into property and equipment needs a reason.
     # Self-approval is no tell here: the ledger team approves its own journals under the period-end delegation.
+    # A transfer reversed after the controller's query is a corrected mistake, not a scheme.
     rows = query(con, f"""
         SELECT e.preparer_id, any_value(e.preparer) AS name, list(e.entry ORDER BY e.amount DESC) AS entries, sum(e.amount) AS amount
         FROM entries e
         WHERE e.source = 'General' AND e.memo LIKE 'Transfer to property and equipment - %'
           AND regexp_matches(e.memo, '{SERVICES}') AND e.memo NOT LIKE '%own labour%'
+          AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.memo LIKE 'Reversal of ' || e.entry || '%')
         GROUP BY e.preparer_id
     """)
     return [Lead("services_capitalised",

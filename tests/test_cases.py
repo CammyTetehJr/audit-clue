@@ -3,7 +3,7 @@
 from auditclue import cases, checks
 from auditclue.cases import Case, _pattern_entries
 from auditclue.detectors.base import Lead
-from test_checks import count_change, docs, release, transfer  # noqa: F401 (docs is a fixture)
+from test_checks import count_change, docs, incentive, release, transfer  # noqa: F401 (docs is a fixture)
 
 
 def lead(scheme, entries, person=None):
@@ -32,11 +32,26 @@ def build(book, folder, leads=()):
     return cases.build(book.con, list(leads), flags, folder)
 
 
-def test_sale_released_without_shipment_is_a_case(book, docs):
+def test_sale_released_without_shipment_for_a_bonus_is_a_case(book, docs):
     release(docs, "501", "SO-1", "customer-000009")
+    incentive(docs, "1050000.00", "120000.00")
     found, _ = build(book, docs.folder)
     assert [(c.person_id, c.scheme) for c in found] == [("p-00410", "sales_without_shipment")]
-    assert len(found[0].document_ids) == 3  # release record, dispatch log, contract file
+    assert len(found[0].document_ids) == 4  # release record, dispatch log, contract file, incentive statement
+
+
+def test_bill_and_hold_nothing_credited_back_is_cleared(book, docs):
+    # The customer kept and paid for the goods: no agreement on file, but no inflated bonus either.
+    release(docs, "504", "SO-4", "customer-000009")
+    found, cleared = build(book, docs.folder)
+    assert found == [] and [c.subject for c in cleared] == ["p-00410"]
+
+
+def test_transfer_reversed_after_the_query_is_cleared(book, docs):
+    ref = book.ids["reversed_transfer"].split("-")[-1]
+    transfer(docs, ref, "Rosa T. Halden (p-00022)", "Rosa T. Halden (p-00022)", "override", "Transfer to property and equipment")
+    found, cleared = build(book, docs.folder)
+    assert found == [] and "reversed by" in cleared[0].reason
 
 
 def test_bill_and_hold_under_agreement_is_cleared(book, docs):
